@@ -30,8 +30,11 @@ function setup(overrides: Partial<React.ComponentProps<typeof ChatHeader>> = {})
     title: '写周报',
     profiles,
     activeProfileId: 'p1',
+    personas: [],
+    currentPersonaId: null,
     onToggleSidebar: vi.fn(),
     onChangeProfile: vi.fn(),
+    onChangePersona: vi.fn(),
     onOpenSettings: vi.fn(),
     ...overrides
   }

@@ -248,12 +248,19 @@ export interface AppApi {
   setActiveProfile(id: string): Promise<{ ok: true }>
   testConnection(profile: ModelProfileInput): Promise<{ ok: boolean; message: string }>
   setSidebarCollapsed(collapsed: boolean): Promise<{ ok: true }>
+  savePersona(input: PersonaInput): Promise<Persona>
+  deletePersona(id: string): Promise<{ ok: true }>
+  duplicatePersona(id: string): Promise<Persona>
   listConversations(): Promise<ConversationSummary[]>
   getConversation(id: string): Promise<Conversation>
   createConversation(profileId: string, personaId?: string | null): Promise<Conversation>
   renameConversation(id: string, title: string): Promise<ConversationSummary>
   deleteConversation(id: string): Promise<{ ok: true }>
   setConversationProfile(id: string, profileId: string): Promise<{ ok: true }>
+  setConversationPersona(
+    id: string,
+    personaId: string | null
+  ): Promise<{ ok: true }>
   sendChat(input: {
     conversationId: string
     userMessageId: string

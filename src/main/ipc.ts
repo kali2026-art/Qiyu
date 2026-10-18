@@ -5,12 +5,14 @@ import type {
   ChatProfileSecret,
   ChatRequestMessage,
   Conversation,
-  ModelProfileInput
+  ModelProfileInput,
+  PersonaInput
 } from '../shared/types'
 import { buildContextMessages } from './chat/context'
 import { ChatService } from './chat/service'
 import { DEFAULT_CONVERSATION_TITLE, deriveTitle } from './chat/title'
 import { AppError, mapFetchError } from './errors'
+import { BUILTIN_PERSONAS } from './personas/builtin'
 import type { ConfigStore } from './storage/config'
 import type { ConversationRepo } from './storage/conversations'
 
@@ -111,7 +113,7 @@ export function registerIpc(deps: IpcDeps): void {
   ipcMain.handle('config:get', () => ({
     config: configStore.getView(),
     activeProfile: configStore.getActiveProfileView(),
-    builtinPersonas: []
+    builtinPersonas: BUILTIN_PERSONAS
   }))
 
   ipcMain.handle(
@@ -165,6 +167,21 @@ export function registerIpc(deps: IpcDeps): void {
     }
   )
 
+  ipcMain.handle(
+    'persona:save',
+    (_event, input: PersonaInput) => configStore.savePersona(input)
+  )
+
+  ipcMain.handle('persona:delete', async (_event, { id }: { id: string }) => {
+    await configStore.deletePersona(id)
+    return { ok: true }
+  })
+
+  ipcMain.handle(
+    'persona:duplicate',
+    (_event, { id }: { id: string }) => configStore.duplicatePersona(id)
+  )
+
   ipcMain.handle('conversation:list', () => repo.list())
 
   ipcMain.handle(
@@ -194,6 +211,20 @@ export function registerIpc(deps: IpcDeps): void {
     'conversation:setProfile',
     async (_event, { id, profileId }: { id: string; profileId: string }) => {
       await repo.setProfile(id, profileId)
+      return { ok: true }
+    }
+  )
+
+  ipcMain.handle(
+    'conversation:setPersona',
+    async (
+      _event,
+      { id, personaId }: { id: string; personaId: string | null }
+    ) => {
+      if (personaId && !configStore.getPersona(personaId)) {
+        throw new AppError('not_found', '人格不存在')
+      }
+      await repo.setPersona(id, personaId)
       return { ok: true }
     }
   )
@@ -235,7 +266,11 @@ export function registerIpc(deps: IpcDeps): void {
     const controller = new AbortController()
     activeTask = { conversationId: input.conversationId, controller }
 
-    const messages = buildContextMessages({ messages: updated.messages })
+    const persona = configStore.getPersona(updated.personaId)
+    const messages = buildContextMessages({
+      messages: updated.messages,
+      personaPrompt: persona?.systemPrompt
+    })
 
     void runStream({
       conversationId: input.conversationId,

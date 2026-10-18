@@ -36,6 +36,7 @@ export interface ChatState {
   deleteConversation: (id: string) => Promise<void>
   toggleSidebar: () => Promise<void>
   setProfile: (profileId: string) => Promise<void>
+  setPersona: (personaId: string | null) => Promise<void>
   saveProfile: (input: ModelProfileInput) => Promise<ModelProfileView>
   deleteProfile: (id: string) => Promise<void>
   setDefaultProfile: (id: string) => Promise<void>
@@ -279,6 +280,20 @@ export const useChatStore = create<ChatState>((set, get) => ({
       current: state.current ? { ...state.current, profileId } : null,
       conversations: state.conversations.map((item) =>
         item.id === current.id ? { ...item, profileId } : item
+      )
+    }))
+  },
+
+  setPersona: async (personaId) => {
+    const current = get().current
+    if (!current || current.personaId === personaId) return
+
+    await window.api.setConversationPersona(current.id, personaId)
+
+    set((state) => ({
+      current: state.current ? { ...state.current, personaId } : null,
+      conversations: state.conversations.map((item) =>
+        item.id === current.id ? { ...item, personaId } : item
       )
     }))
   },

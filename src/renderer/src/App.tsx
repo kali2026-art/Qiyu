@@ -36,8 +36,11 @@ export default function App(): JSX.Element {
           title={current?.title ?? '新对话'}
           profiles={profiles}
           activeProfileId={current?.profileId ?? store.activeProfile?.id ?? null}
+          personas={[...store.builtinPersonas, ...(store.config?.personas ?? [])]}
+          currentPersonaId={current?.personaId ?? null}
           onToggleSidebar={() => void store.toggleSidebar()}
           onChangeProfile={(id) => void store.setProfile(id)}
+          onChangePersona={(id) => void store.setPersona(id)}
           onOpenSettings={store.openSettings}
         />
 

@@ -18,6 +18,9 @@ const api: AppApi = {
     ipcRenderer.invoke('config:testConnection', profile),
   setSidebarCollapsed: (collapsed) =>
     ipcRenderer.invoke('config:setSidebarCollapsed', { collapsed }),
+  savePersona: (input) => ipcRenderer.invoke('persona:save', input),
+  deletePersona: (id) => ipcRenderer.invoke('persona:delete', { id }),
+  duplicatePersona: (id) => ipcRenderer.invoke('persona:duplicate', { id }),
   listConversations: () => ipcRenderer.invoke('conversation:list'),
   getConversation: (id) => ipcRenderer.invoke('conversation:get', { id }),
   createConversation: (profileId, personaId) =>
@@ -27,6 +30,8 @@ const api: AppApi = {
   deleteConversation: (id) => ipcRenderer.invoke('conversation:delete', { id }),
   setConversationProfile: (id, profileId) =>
     ipcRenderer.invoke('conversation:setProfile', { id, profileId }),
+  setConversationPersona: (id, personaId) =>
+    ipcRenderer.invoke('conversation:setPersona', { id, personaId }),
   sendChat: (input) => ipcRenderer.invoke('chat:send', input),
   abortChat: (conversationId) =>
     ipcRenderer.invoke('chat:abort', { conversationId }),
