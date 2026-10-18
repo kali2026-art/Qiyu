@@ -1,6 +1,11 @@
-import { useState } from 'react'
-import type { ChatMessage } from '@shared/types'
+import { useRef, useState, type MouseEvent } from 'react'
+import type { ChatMessage, ImageAttachment } from '@shared/types'
+import { parseStickerTokens } from '@shared/sticker'
+import { useChatStore } from '@renderer/stores/chatStore'
 import Markdown from './Markdown'
+import ImageLightbox from './ImageLightbox'
+import { imageUrl } from '../lib/imageUrl'
+import { stickerUrl } from '../lib/stickerUrl'
 
 export interface MessageItemProps {
   message: ChatMessage
@@ -20,6 +25,10 @@ export default function MessageItem({
   const [copied, setCopied] = useState(false)
   const [editing, setEditing] = useState(false)
   const [draft, setDraft] = useState(message.content)
+  const [preview, setPreview] = useState<{ src: string; alt: string } | null>(null)
+  const triggerRef = useRef<HTMLButtonElement | null>(null)
+  const stickers = useChatStore((state) => state.stickers)
+  const conversationId = useChatStore((state) => state.current?.id ?? '')
 
   async function copy(): Promise<void> {
     try {
@@ -44,7 +53,32 @@ export default function MessageItem({
     onEditAndResend(message.id, text)
   }
 
+  function openPreview(event: MouseEvent<HTMLButtonElement>, image: ImageAttachment): void {
+    triggerRef.current = event.currentTarget
+    setPreview({
+      src: imageUrl(conversationId, image),
+      alt: image.prompt || '生成的图片'
+    })
+  }
+
+  function closePreview(): void {
+    setPreview(null)
+    triggerRef.current?.focus()
+  }
+
   if (message.role === 'user') {
+    if (message.kind === 'sticker' && message.sticker) {
+      return (
+        <article data-role="user" aria-label="我的消息" className="flex justify-end">
+          <img
+            src={stickerUrl(message.sticker)}
+            alt={message.sticker.name}
+            className="max-h-[160px] max-w-[160px] rounded-lg"
+          />
+        </article>
+      )
+    }
+
     return (
       <article data-role="user" aria-label="我的消息" className="group flex justify-end">
         <div className="flex max-w-[80%] flex-col items-end gap-1">
@@ -106,9 +140,38 @@ export default function MessageItem({
     )
   }
 
+  const segments = parseStickerTokens(message.content, { stickers, streaming })
+
   return (
     <article data-role="assistant" aria-label="助手消息" className="group serif text-sm leading-7">
-      <Markdown content={message.content} />
+      {message.images?.map((image) => (
+        <button
+          key={image.id}
+          type="button"
+          aria-label={`查看图片 ${image.prompt || image.file}`}
+          onClick={(event) => openPreview(event, image)}
+          className="mb-2 block max-w-full"
+        >
+          <img
+            src={imageUrl(conversationId, image)}
+            alt={image.prompt || '生成的图片'}
+            className="max-h-[512px] max-w-[512px] rounded-lg border border-line"
+          />
+        </button>
+      ))}
+
+      {segments.map((segment, index) =>
+        segment.type === 'text' ? (
+          <Markdown key={`text-${index}`} content={segment.text} />
+        ) : (
+          <img
+            key={`sticker-${index}`}
+            src={stickerUrl(segment.sticker)}
+            alt={`表情包 ${segment.sticker.name}`}
+            className="inline-block max-h-[120px] max-w-[120px] align-middle"
+          />
+        )
+      )}
 
       {streaming && (
         <span data-testid="stream-cursor" aria-hidden="true" className="stream-cursor" />
@@ -145,6 +208,10 @@ export default function MessageItem({
             重新生成
           </button>
         </div>
+      )}
+
+      {preview && (
+        <ImageLightbox src={preview.src} alt={preview.alt} onClose={closePreview} />
       )}
     </article>
   )
