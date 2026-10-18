@@ -5,6 +5,7 @@ import type {
   ChatProfileSecret,
   ChatRequestMessage,
   Conversation,
+  ImageProfileInput,
   ModelProfileInput,
   PersonaInput
 } from '../shared/types'
@@ -12,6 +13,11 @@ import { buildContextMessages } from './chat/context'
 import { ChatService } from './chat/service'
 import { DEFAULT_CONVERSATION_TITLE, deriveTitle } from './chat/title'
 import { AppError, mapFetchError } from './errors'
+import {
+  listComfyCheckpoints,
+  resolveImageInput,
+  testImageConnection
+} from './image/connect'
 import { BUILTIN_PERSONAS } from './personas/builtin'
 import type { ConfigStore } from './storage/config'
 import type { ConversationRepo } from './storage/conversations'
@@ -113,6 +119,7 @@ export function registerIpc(deps: IpcDeps): void {
   ipcMain.handle('config:get', () => ({
     config: configStore.getView(),
     activeProfile: configStore.getActiveProfileView(),
+    activeImageProfile: configStore.getActiveImageProfileView(),
     builtinPersonas: BUILTIN_PERSONAS
   }))
 
@@ -180,6 +187,47 @@ export function registerIpc(deps: IpcDeps): void {
   ipcMain.handle(
     'persona:duplicate',
     (_event, { id }: { id: string }) => configStore.duplicatePersona(id)
+  )
+
+  ipcMain.handle(
+    'config:saveImageProfile',
+    (_event, input: ImageProfileInput) => configStore.saveImageProfile(input)
+  )
+
+  ipcMain.handle(
+    'config:deleteImageProfile',
+    async (_event, { id }: { id: string }) => {
+      await configStore.deleteImageProfile(id)
+      return { ok: true }
+    }
+  )
+
+  ipcMain.handle(
+    'config:setActiveImageProfile',
+    async (_event, { id }: { id: string }) => {
+      await configStore.setActiveImageProfile(id)
+      return { ok: true }
+    }
+  )
+
+  ipcMain.handle(
+    'config:testImageConnection',
+    async (_event, input: ImageProfileInput) => {
+      const stored = input.id
+        ? configStore.getImageProfileSecret(input.id)
+        : null
+      return testImageConnection(resolveImageInput(input, stored))
+    }
+  )
+
+  ipcMain.handle(
+    'config:listComfyCheckpoints',
+    async (_event, input: ImageProfileInput) => {
+      const stored = input.id
+        ? configStore.getImageProfileSecret(input.id)
+        : null
+      return listComfyCheckpoints(resolveImageInput(input, stored))
+    }
   )
 
   ipcMain.handle('conversation:list', () => repo.list())

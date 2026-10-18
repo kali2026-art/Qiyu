@@ -4,6 +4,8 @@ import type {
   ChatMessage,
   Conversation,
   ConversationSummary,
+  ImageProfileInput,
+  ImageProfileView,
   ModelProfileInput,
   ModelProfileView,
   Persona
@@ -19,6 +21,7 @@ export interface ChatState {
   initialized: boolean
   config: AppConfigView | null
   activeProfile: ModelProfileView | null
+  activeImageProfile: ImageProfileView | null
   builtinPersonas: Persona[]
   conversations: ConversationSummary[]
   current: Conversation | null
@@ -43,6 +46,15 @@ export interface ChatState {
   testConnection: (
     input: ModelProfileInput
   ) => Promise<{ ok: boolean; message: string }>
+  saveImageProfile: (input: ImageProfileInput) => Promise<ImageProfileView>
+  deleteImageProfile: (id: string) => Promise<void>
+  setActiveImageProfile: (id: string) => Promise<void>
+  testImageConnection: (
+    input: ImageProfileInput
+  ) => Promise<{ ok: boolean; message: string }>
+  listComfyCheckpoints: (
+    input: ImageProfileInput
+  ) => Promise<{ ok: boolean; checkpoints: string[]; message?: string }>
   setDraft: (draft: string) => void
   openSettings: () => void
   closeSettings: () => void
@@ -76,6 +88,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
   initialized: false,
   config: null,
   activeProfile: null,
+  activeImageProfile: null,
   builtinPersonas: [],
   conversations: [],
   current: null,
@@ -165,11 +178,13 @@ export const useChatStore = create<ChatState>((set, get) => ({
   },
 
   reloadConfig: async () => {
-    const { config, activeProfile, builtinPersonas } = await window.api.getConfig()
+    const { config, activeProfile, activeImageProfile, builtinPersonas } =
+      await window.api.getConfig()
 
     set((state) => ({
       config,
       activeProfile,
+      activeImageProfile,
       builtinPersonas,
       sidebarCollapsed: config.sidebarCollapsed,
       settingsOpen: state.settingsOpen || config.profiles.length === 0
@@ -315,6 +330,26 @@ export const useChatStore = create<ChatState>((set, get) => ({
   },
 
   testConnection: (input) => window.api.testConnection(input),
+
+  saveImageProfile: async (input) => {
+    const profile = await window.api.saveImageProfile(input)
+    await get().reloadConfig()
+    return profile
+  },
+
+  deleteImageProfile: async (id) => {
+    await window.api.deleteImageProfile(id)
+    await get().reloadConfig()
+  },
+
+  setActiveImageProfile: async (id) => {
+    await window.api.setActiveImageProfile(id)
+    await get().reloadConfig()
+  },
+
+  testImageConnection: (input) => window.api.testImageConnection(input),
+
+  listComfyCheckpoints: (input) => window.api.listComfyCheckpoints(input),
 
   setDraft: (draft) => set({ draft }),
   openSettings: () => set({ settingsOpen: true }),

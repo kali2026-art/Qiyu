@@ -241,12 +241,22 @@ export interface AppApi {
   getConfig(): Promise<{
     config: AppConfigView
     activeProfile: ModelProfileView | null
+    activeImageProfile: ImageProfileView | null
     builtinPersonas: Persona[]
   }>
   saveProfile(profile: ModelProfileInput): Promise<ModelProfileView>
   deleteProfile(id: string): Promise<{ ok: true }>
   setActiveProfile(id: string): Promise<{ ok: true }>
   testConnection(profile: ModelProfileInput): Promise<{ ok: boolean; message: string }>
+  saveImageProfile(profile: ImageProfileInput): Promise<ImageProfileView>
+  deleteImageProfile(id: string): Promise<{ ok: true }>
+  setActiveImageProfile(id: string): Promise<{ ok: true }>
+  testImageConnection(
+    profile: ImageProfileInput
+  ): Promise<{ ok: boolean; message: string }>
+  listComfyCheckpoints(
+    profile: ImageProfileInput
+  ): Promise<{ ok: boolean; checkpoints: string[]; message?: string }>
   setSidebarCollapsed(collapsed: boolean): Promise<{ ok: true }>
   savePersona(input: PersonaInput): Promise<Persona>
   deletePersona(id: string): Promise<{ ok: true }>

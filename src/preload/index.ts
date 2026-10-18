@@ -16,6 +16,16 @@ const api: AppApi = {
   setActiveProfile: (id) => ipcRenderer.invoke('config:setActiveProfile', { id }),
   testConnection: (profile) =>
     ipcRenderer.invoke('config:testConnection', profile),
+  saveImageProfile: (profile) =>
+    ipcRenderer.invoke('config:saveImageProfile', profile),
+  deleteImageProfile: (id) =>
+    ipcRenderer.invoke('config:deleteImageProfile', { id }),
+  setActiveImageProfile: (id) =>
+    ipcRenderer.invoke('config:setActiveImageProfile', { id }),
+  testImageConnection: (profile) =>
+    ipcRenderer.invoke('config:testImageConnection', profile),
+  listComfyCheckpoints: (profile) =>
+    ipcRenderer.invoke('config:listComfyCheckpoints', profile),
   setSidebarCollapsed: (collapsed) =>
     ipcRenderer.invoke('config:setSidebarCollapsed', { collapsed }),
   savePersona: (input) => ipcRenderer.invoke('persona:save', input),
