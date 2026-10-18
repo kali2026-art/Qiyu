@@ -8,9 +8,17 @@ import type {
   ImageProfileView,
   ModelProfile,
   ModelProfileInput,
-  ModelProfileView
+  ModelProfileView,
+  Persona,
+  PersonaInput
 } from '../../shared/types'
 import { KeyedQueue, atomicWriteJson, ensureDir, readJson } from './fs'
+import { BUILTIN_PERSONAS } from '../personas/builtin'
+import {
+  copyPersonaName,
+  isBuiltinPersonaId,
+  validatePersonaInput
+} from '../personas/validate'
 
 export interface SafeStorageLike {
   isEncryptionAvailable(): boolean
@@ -215,6 +223,69 @@ export class ConfigStore {
   async setSidebarCollapsed(collapsed: boolean): Promise<void> {
     this.config.sidebarCollapsed = collapsed
     await this.persist()
+  }
+
+  getAllPersonas(): Persona[] {
+    return [...BUILTIN_PERSONAS, ...this.config.personas]
+  }
+
+  getPersona(id: string | null | undefined): Persona | null {
+    if (!id) return null
+    return this.getAllPersonas().find((persona) => persona.id === id) ?? null
+  }
+
+  async savePersona(input: PersonaInput): Promise<Persona> {
+    const clean = validatePersonaInput(input)
+
+    if (isBuiltinPersonaId(clean.id)) {
+      throw new Error('内置人格不可修改')
+    }
+
+    const existing = clean.id
+      ? this.config.personas.find((persona) => persona.id === clean.id)
+      : undefined
+
+    if (clean.id && !existing) {
+      throw new Error('人格不存在')
+    }
+
+    const persona: Persona = {
+      id: existing?.id ?? randomUUID(),
+      name: clean.name,
+      description: clean.description,
+      systemPrompt: clean.systemPrompt,
+      builtin: false
+    }
+
+    if (existing) {
+      this.config.personas[this.config.personas.indexOf(existing)] = persona
+    } else {
+      this.config.personas.push(persona)
+    }
+
+    await this.persist()
+    return persona
+  }
+
+  async deletePersona(id: string): Promise<void> {
+    if (isBuiltinPersonaId(id)) {
+      throw new Error('内置人格不可删除')
+    }
+    this.config.personas = this.config.personas.filter(
+      (persona) => persona.id !== id
+    )
+    await this.persist()
+  }
+
+  async duplicatePersona(id: string): Promise<Persona> {
+    const source = this.getPersona(id)
+    if (!source) throw new Error('人格不存在')
+
+    return this.savePersona({
+      name: copyPersonaName(source.name),
+      description: source.description,
+      systemPrompt: source.systemPrompt
+    })
   }
 
   private toView(profile: ModelProfile): ModelProfileView {
