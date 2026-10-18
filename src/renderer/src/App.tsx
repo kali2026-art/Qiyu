@@ -1,6 +1,7 @@
 import { useEffect } from 'react'
 import ChatHeader from './components/ChatHeader'
 import EmptyState from './components/EmptyState'
+import MessageList from './components/MessageList'
 import Sidebar from './components/Sidebar'
 import { useChatStore } from './stores/chatStore'
 
@@ -38,11 +39,12 @@ export default function App(): JSX.Element {
           onOpenSettings={store.openSettings}
         />
 
-        <main aria-label="消息区" className="min-h-0 flex-1 overflow-y-auto">
+        <main aria-label="消息区" className="min-h-0 flex-1">
           {current && current.messages.length > 0 ? (
-            <div className="mx-auto max-w-[760px] px-6 py-6 text-sm text-ink-secondary">
-              已载入 {current.messages.length} 条消息
-            </div>
+            <MessageList
+              messages={current.messages}
+              streamingMessageId={store.streams[current.id]?.messageId ?? null}
+            />
           ) : (
             <EmptyState
               hasProfile={Boolean(store.activeProfile)}
