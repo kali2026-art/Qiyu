@@ -1,0 +1,166 @@
+import { useEffect, useRef, useState } from 'react'
+import type { ConversationSummary } from '@shared/types'
+
+export interface SidebarProps {
+  collapsed: boolean
+  conversations: ConversationSummary[]
+  currentId: string | null
+  onCreate: () => void
+  onSelect: (id: string) => void
+  onRename: (id: string, title: string) => void
+  onDelete: (id: string) => void
+  onOpenSettings: () => void
+}
+
+export default function Sidebar({
+  collapsed,
+  conversations,
+  currentId,
+  onCreate,
+  onSelect,
+  onRename,
+  onDelete,
+  onOpenSettings
+}: SidebarProps): JSX.Element {
+  const [menuId, setMenuId] = useState<string | null>(null)
+  const [editingId, setEditingId] = useState<string | null>(null)
+  const [draft, setDraft] = useState('')
+  const inputRef = useRef<HTMLInputElement>(null)
+
+  useEffect(() => {
+    if (editingId) inputRef.current?.focus()
+  }, [editingId])
+
+  function startRename(conversation: ConversationSummary): void {
+    setMenuId(null)
+    setEditingId(conversation.id)
+    setDraft(conversation.title)
+  }
+
+  function commitRename(id: string): void {
+    const title = draft.trim()
+    setEditingId(null)
+    if (title) onRename(id, title)
+  }
+
+  function handleDelete(conversation: ConversationSummary): void {
+    setMenuId(null)
+    if (window.confirm(`删除会话「${conversation.title}」？此操作不可恢复。`)) {
+      onDelete(conversation.id)
+    }
+  }
+
+  return (
+    <aside
+      aria-label="会话列表"
+      className="flex shrink-0 flex-col border-r border-line bg-sidebar transition-[width] duration-150"
+      style={{ width: collapsed ? 64 : 264 }}
+    >
+      <div className="flex h-12 items-center px-3">
+        <button
+          type="button"
+          aria-label="新建对话"
+          title="新建对话"
+          onClick={onCreate}
+          className="flex h-9 w-full items-center justify-center gap-2 rounded-md border border-line-strong bg-elevated text-sm text-ink-secondary hover:text-ink"
+        >
+          <span aria-hidden="true">＋</span>
+          {!collapsed && <span>新建对话</span>}
+        </button>
+      </div>
+
+      <nav className="min-h-0 flex-1 overflow-y-auto px-2 py-2">
+        <ul className="space-y-1">
+          {conversations.map((conversation) => {
+            const selected = conversation.id === currentId
+
+            return (
+              <li key={conversation.id} className="relative">
+                {editingId === conversation.id ? (
+                  <input
+                    ref={inputRef}
+                    aria-label="重命名会话"
+                    value={draft}
+                    onChange={(event) => setDraft(event.target.value)}
+                    onKeyDown={(event) => {
+                      if (event.key === 'Enter') commitRename(conversation.id)
+                      if (event.key === 'Escape') setEditingId(null)
+                    }}
+                    className="w-full rounded-md border border-line-strong bg-elevated px-2 py-1.5 text-sm outline-none focus:border-accent"
+                  />
+                ) : (
+                  <div className="flex items-center">
+                    <button
+                      type="button"
+                      onClick={() => onSelect(conversation.id)}
+                      aria-current={selected ? 'page' : undefined}
+                      title={conversation.title}
+                      className={`flex min-w-0 flex-1 items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm ${
+                        selected
+                          ? 'bg-accent-soft text-ink'
+                          : 'text-ink-secondary hover:bg-accent-soft/60'
+                      } ${collapsed ? 'justify-center' : ''}`}
+                    >
+                      <span
+                        aria-hidden="true"
+                        className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-elevated text-xs text-ink-secondary"
+                      >
+                        {Array.from(conversation.title)[0] ?? '新'}
+                      </span>
+                      {!collapsed && <span className="truncate">{conversation.title}</span>}
+                    </button>
+
+                    {!collapsed && (
+                      <button
+                        type="button"
+                        aria-label={`会话操作：${conversation.title}`}
+                        onClick={() =>
+                          setMenuId(menuId === conversation.id ? null : conversation.id)
+                        }
+                        className="ml-1 rounded px-1 text-ink-tertiary hover:text-ink"
+                      >
+                        <span aria-hidden="true">⋯</span>
+                      </button>
+                    )}
+                  </div>
+                )}
+
+                {!collapsed && menuId === conversation.id && (
+                  <div className="absolute right-0 top-full z-10 mt-1 w-28 rounded-md border border-line bg-elevated py-1 shadow-sm">
+                    <button
+                      type="button"
+                      onClick={() => startRename(conversation)}
+                      className="block w-full px-3 py-1.5 text-left text-sm hover:bg-accent-soft"
+                    >
+                      重命名
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleDelete(conversation)}
+                      className="block w-full px-3 py-1.5 text-left text-sm text-danger hover:bg-accent-soft"
+                    >
+                      删除
+                    </button>
+                  </div>
+                )}
+              </li>
+            )
+          })}
+        </ul>
+      </nav>
+
+      <div className="border-t border-line p-2">
+        <button
+          type="button"
+          aria-label="打开设置"
+          title="设置"
+          onClick={onOpenSettings}
+          className="flex h-9 w-full items-center justify-center gap-2 rounded-md text-sm text-ink-secondary hover:bg-accent-soft/60 hover:text-ink"
+        >
+          <span aria-hidden="true">⚙</span>
+          {!collapsed && <span>设置</span>}
+        </button>
+      </div>
+    </aside>
+  )
+}

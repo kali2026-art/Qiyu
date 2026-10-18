@@ -1,0 +1,77 @@
+// @vitest-environment jsdom
+import { render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { describe, expect, it, vi } from 'vitest'
+import ChatHeader from '@renderer/components/ChatHeader'
+import type { ModelProfileView } from '@shared/types'
+
+const profiles: ModelProfileView[] = [
+  {
+    id: 'p1',
+    name: 'DeepSeek',
+    baseUrl: 'https://api.deepseek.com/v1',
+    model: 'deepseek-chat',
+    apiKeyMasked: 'sk-****abcd',
+    temperature: 0.7
+  },
+  {
+    id: 'p2',
+    name: '本地模型',
+    baseUrl: 'http://127.0.0.1:1234/v1',
+    model: 'qwen2.5',
+    apiKeyMasked: '',
+    temperature: 0.7
+  }
+]
+
+function setup(overrides: Partial<React.ComponentProps<typeof ChatHeader>> = {}) {
+  const props = {
+    collapsed: false,
+    title: '写周报',
+    profiles,
+    activeProfileId: 'p1',
+    onToggleSidebar: vi.fn(),
+    onChangeProfile: vi.fn(),
+    onOpenSettings: vi.fn(),
+    ...overrides
+  }
+  render(<ChatHeader {...props} />)
+  return props
+}
+
+describe('ChatHeader', () => {
+  it('显示标题与当前模型', () => {
+    setup()
+
+    expect(screen.getByText('写周报')).not.toBeNull()
+    const select = screen.getByLabelText('选择模型') as HTMLSelectElement
+    expect(select.value).toBe('p1')
+  })
+
+  it('切换模型触发 onChangeProfile', async () => {
+    const user = userEvent.setup()
+    const props = setup()
+
+    await user.selectOptions(screen.getByLabelText('选择模型'), 'p2')
+
+    expect(props.onChangeProfile).toHaveBeenCalledWith('p2')
+  })
+
+  it('无模型配置时显示添加入口', async () => {
+    const user = userEvent.setup()
+    const props = setup({ profiles: [], activeProfileId: null })
+
+    expect(screen.queryByLabelText('选择模型')).toBeNull()
+    await user.click(screen.getByText('添加模型'))
+
+    expect(props.onOpenSettings).toHaveBeenCalledTimes(1)
+  })
+
+  it('侧栏切换按钮文案随状态变化', async () => {
+    const user = userEvent.setup()
+    const props = setup()
+
+    await user.click(screen.getByLabelText('收起侧栏'))
+    expect(props.onToggleSidebar).toHaveBeenCalledTimes(1)
+  })
+})

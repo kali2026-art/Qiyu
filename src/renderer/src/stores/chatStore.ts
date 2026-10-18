@@ -1,0 +1,368 @@
+import { create } from 'zustand'
+import type {
+  AppConfigView,
+  ChatMessage,
+  Conversation,
+  ConversationSummary,
+  ModelProfileView,
+  Persona
+} from '@shared/types'
+import { newId } from '../lib/id'
+
+interface StreamState {
+  messageId: string
+  content: string
+}
+
+export interface ChatState {
+  initialized: boolean
+  config: AppConfigView | null
+  activeProfile: ModelProfileView | null
+  builtinPersonas: Persona[]
+  conversations: ConversationSummary[]
+  current: Conversation | null
+  streams: Record<string, StreamState>
+  sidebarCollapsed: boolean
+  settingsOpen: boolean
+  draft: string
+  error: string | null
+  init: () => Promise<void>
+  reloadConfig: () => Promise<void>
+  reloadConversations: () => Promise<void>
+  createConversation: () => Promise<void>
+  selectConversation: (id: string) => Promise<void>
+  renameConversation: (id: string, title: string) => Promise<void>
+  deleteConversation: (id: string) => Promise<void>
+  toggleSidebar: () => Promise<void>
+  setProfile: (profileId: string) => Promise<void>
+  setDraft: (draft: string) => void
+  openSettings: () => void
+  closeSettings: () => void
+  sendMessage: (content: string) => Promise<void>
+  stopGenerating: () => Promise<void>
+}
+
+const IPC_PREFIX = /^Error invoking remote method '[^']+': (?:Error: )?/
+
+function errorText(error: unknown): string {
+  const raw = error instanceof Error ? error.message : String(error)
+  return raw.replace(IPC_PREFIX, '')
+}
+
+function patchMessage(
+  conversation: Conversation,
+  messageId: string,
+  updater: (message: ChatMessage) => ChatMessage
+): Conversation {
+  return {
+    ...conversation,
+    messages: conversation.messages.map((message) =>
+      message.id === messageId ? updater(message) : message
+    )
+  }
+}
+
+export const useChatStore = create<ChatState>((set, get) => ({
+  initialized: false,
+  config: null,
+  activeProfile: null,
+  builtinPersonas: [],
+  conversations: [],
+  current: null,
+  streams: {},
+  sidebarCollapsed: false,
+  settingsOpen: false,
+  draft: '',
+  error: null,
+
+  init: async () => {
+    if (get().initialized) return
+    set({ initialized: true })
+
+    window.api.onChatDelta(({ conversationId, messageId, delta }) => {
+      set((state) => {
+        const stream = state.streams[conversationId]
+        const content =
+          stream && stream.messageId === messageId
+            ? stream.content + delta
+            : delta
+
+        return {
+          streams: {
+            ...state.streams,
+            [conversationId]: { messageId, content }
+          },
+          current:
+            state.current?.id === conversationId
+              ? patchMessage(state.current, messageId, (message) => ({
+                  ...message,
+                  content
+                }))
+              : state.current
+        }
+      })
+    })
+
+    window.api.onChatDone(({ conversationId, messageId, content }) => {
+      set((state) => {
+        const streams = { ...state.streams }
+        delete streams[conversationId]
+
+        return {
+          streams,
+          current:
+            state.current?.id === conversationId
+              ? patchMessage(state.current, messageId, (message) => ({
+                  ...message,
+                  content,
+                  status: 'done',
+                  error: undefined
+                }))
+              : state.current
+        }
+      })
+      void get().reloadConversations()
+    })
+
+    window.api.onChatError(({ conversationId, messageId, code, message, content }) => {
+      const aborted = code === 'aborted'
+
+      set((state) => {
+        const streams = { ...state.streams }
+        delete streams[conversationId]
+
+        return {
+          streams,
+          error: aborted ? null : message,
+          current:
+            state.current?.id === conversationId
+              ? patchMessage(state.current, messageId, (item) => ({
+                  ...item,
+                  content,
+                  status: aborted ? 'aborted' : 'error',
+                  error: aborted ? undefined : { code, message }
+                }))
+              : state.current
+        }
+      })
+    })
+
+    await get().reloadConfig()
+    await get().reloadConversations()
+
+    const first = get().conversations[0]
+    if (first) await get().selectConversation(first.id)
+  },
+
+  reloadConfig: async () => {
+    const { config, activeProfile, builtinPersonas } = await window.api.getConfig()
+
+    set((state) => ({
+      config,
+      activeProfile,
+      builtinPersonas,
+      sidebarCollapsed: config.sidebarCollapsed,
+      settingsOpen: state.settingsOpen || config.profiles.length === 0
+    }))
+  },
+
+  reloadConversations: async () => {
+    const conversations = await window.api.listConversations()
+    set({ conversations })
+  },
+
+  createConversation: async () => {
+    const profile = get().activeProfile
+    if (!profile) {
+      set({ settingsOpen: true })
+      return
+    }
+
+    const conversation = await window.api.createConversation(profile.id, null)
+
+    set((state) => ({
+      conversations: [
+        {
+          id: conversation.id,
+          title: conversation.title,
+          updatedAt: conversation.updatedAt,
+          profileId: conversation.profileId,
+          personaId: conversation.personaId
+        },
+        ...state.conversations
+      ],
+      current: conversation,
+      error: null
+    }))
+  },
+
+  selectConversation: async (id) => {
+    if (get().current?.id === id) return
+
+    const conversation = await window.api.getConversation(id)
+    const stream = get().streams[id]
+
+    set({
+      current: stream
+        ? patchMessage(conversation, stream.messageId, (message) => ({
+            ...message,
+            content: stream.content,
+            status: 'streaming'
+          }))
+        : conversation,
+      error: null
+    })
+  },
+
+  renameConversation: async (id, title) => {
+    const trimmed = title.trim()
+    if (!trimmed) return
+
+    const summary = await window.api.renameConversation(id, trimmed)
+
+    set((state) => ({
+      conversations: state.conversations.map((item) =>
+        item.id === id ? summary : item
+      ),
+      current:
+        state.current?.id === id
+          ? { ...state.current, title: summary.title }
+          : state.current
+    }))
+  },
+
+  deleteConversation: async (id) => {
+    await window.api.deleteConversation(id)
+
+    set((state) => {
+      const streams = { ...state.streams }
+      delete streams[id]
+
+      return {
+        conversations: state.conversations.filter((item) => item.id !== id),
+        streams,
+        current: state.current?.id === id ? null : state.current
+      }
+    })
+
+    const next = get().conversations[0]
+    if (!get().current && next) await get().selectConversation(next.id)
+  },
+
+  toggleSidebar: async () => {
+    const collapsed = !get().sidebarCollapsed
+    set({ sidebarCollapsed: collapsed })
+
+    try {
+      await window.api.setSidebarCollapsed(collapsed)
+    } catch {
+      // 持久化失败不影响本次交互
+    }
+  },
+
+  setProfile: async (profileId) => {
+    const current = get().current
+    if (!current || current.profileId === profileId) return
+
+    await window.api.setConversationProfile(current.id, profileId)
+
+    set((state) => ({
+      current: state.current ? { ...state.current, profileId } : null,
+      conversations: state.conversations.map((item) =>
+        item.id === current.id ? { ...item, profileId } : item
+      )
+    }))
+  },
+
+  setDraft: (draft) => set({ draft }),
+  openSettings: () => set({ settingsOpen: true }),
+  closeSettings: () => set({ settingsOpen: false }),
+
+  sendMessage: async (content) => {
+    const text = content.trim()
+    const { current, activeProfile, streams } = get()
+    if (!text || !current) return
+    if (!activeProfile) {
+      set({ settingsOpen: true })
+      return
+    }
+    if (streams[current.id]) return
+
+    const userMessageId = newId()
+    const assistantMessageId = newId()
+    const createdAt = Date.now()
+
+    set((state) => {
+      if (state.current?.id !== current.id) return state
+
+      return {
+        draft: '',
+        error: null,
+        current: {
+          ...state.current,
+          messages: [
+            ...state.current.messages,
+            {
+              id: userMessageId,
+              role: 'user',
+              kind: 'text',
+              content: text,
+              personaId: state.current.personaId,
+              status: 'done',
+              createdAt
+            },
+            {
+              id: assistantMessageId,
+              role: 'assistant',
+              kind: 'text',
+              content: '',
+              personaId: state.current.personaId,
+              status: 'streaming',
+              createdAt
+            }
+          ]
+        },
+        streams: {
+          ...state.streams,
+          [current.id]: { messageId: assistantMessageId, content: '' }
+        }
+      }
+    })
+
+    try {
+      await window.api.sendChat({
+        conversationId: current.id,
+        userMessageId,
+        assistantMessageId,
+        content: text
+      })
+      await get().reloadConversations()
+    } catch (error) {
+      const message = errorText(error)
+
+      set((state) => {
+        const streams = { ...state.streams }
+        delete streams[current.id]
+
+        return {
+          streams,
+          error: message,
+          current:
+            state.current?.id === current.id
+              ? patchMessage(state.current, assistantMessageId, (item) => ({
+                  ...item,
+                  status: 'error',
+                  error: { code: 'server', message }
+                }))
+              : state.current
+        }
+      })
+    }
+  },
+
+  stopGenerating: async () => {
+    const current = get().current
+    if (!current || !get().streams[current.id]) return
+    await window.api.abortChat(current.id)
+  }
+}))
