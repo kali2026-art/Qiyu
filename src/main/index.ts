@@ -96,6 +96,7 @@ async function bootstrap(): Promise<void> {
     repo,
     chatService: new ChatService(),
     stickerService: new StickerService(stickersDir, builtinStickersDir, configStore),
+    imagesRoot: imagesDir,
     getWindow: () => mainWindow
   })
 

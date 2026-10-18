@@ -298,4 +298,9 @@ export interface AppApi {
       content: string
     }) => void
   ): () => void
+  generateImage(input: ImageGenerateInput): Promise<{ ok: true }>
+  abortImage(conversationId: string): Promise<{ ok: true }>
+  onImageProgress(cb: (payload: ImageProgressPayload) => void): () => void
+  onImageDone(cb: (payload: ImageDonePayload) => void): () => void
+  onImageError(cb: (payload: ImageErrorPayload) => void): () => void
 }

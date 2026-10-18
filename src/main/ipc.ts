@@ -5,6 +5,7 @@ import type {
   ChatProfileSecret,
   ChatRequestMessage,
   Conversation,
+  ImageGenerateInput,
   ImageProfileInput,
   ModelProfileInput,
   PersonaInput,
@@ -20,6 +21,7 @@ import {
   resolveImageInput,
   testImageConnection
 } from './image/connect'
+import { ImageService } from './image/service'
 import { BUILTIN_PERSONAS } from './personas/builtin'
 import type { ConfigStore } from './storage/config'
 import type { ConversationRepo } from './storage/conversations'
@@ -30,6 +32,7 @@ export interface IpcDeps {
   repo: ConversationRepo
   chatService: ChatService
   stickerService: StickerService
+  imagesRoot: string
   getWindow: () => BrowserWindow | null
   onTurnComplete?: (conversationId: string) => void
 }
@@ -48,13 +51,28 @@ interface ActiveTask {
 }
 
 export function registerIpc(deps: IpcDeps): void {
-  const { configStore, repo, chatService, stickerService, getWindow, onTurnComplete } =
-    deps
+  const {
+    configStore,
+    repo,
+    chatService,
+    stickerService,
+    imagesRoot,
+    getWindow,
+    onTurnComplete
+  } = deps
   let activeTask: ActiveTask | null = null
 
   const send = (channel: string, payload: unknown): void => {
     getWindow()?.webContents.send(channel, payload)
   }
+
+  const imageService = new ImageService({
+    config: configStore,
+    repo,
+    imagesRoot,
+    emit: send,
+    isChatBusy: () => activeTask !== null
+  })
 
   async function persistMessage(
     conversationId: string,
@@ -284,6 +302,7 @@ export function registerIpc(deps: IpcDeps): void {
 
   ipcMain.handle('conversation:delete', async (_event, { id }: { id: string }) => {
     if (activeTask?.conversationId === id) activeTask.controller.abort()
+    if (imageService.busyConversationId() === id) await imageService.abort(id)
     await repo.delete(id)
     return { ok: true }
   })
@@ -318,7 +337,7 @@ export function registerIpc(deps: IpcDeps): void {
   })
 
   ipcMain.handle('chat:send', async (_event, input: ChatSendInput) => {
-    if (activeTask) {
+    if (activeTask || imageService.isBusy()) {
       throw new AppError('server', '请先停止当前生成')
     }
 
@@ -373,6 +392,17 @@ export function registerIpc(deps: IpcDeps): void {
 
     return { ok: true }
   })
+
+  ipcMain.handle(
+    'image:generate',
+    (_event, input: ImageGenerateInput) => imageService.generate(input)
+  )
+
+  ipcMain.handle(
+    'image:abort',
+    (_event, { conversationId }: { conversationId: string }) =>
+      imageService.abort(conversationId)
+  )
 }
 
 function applyUserMessage(

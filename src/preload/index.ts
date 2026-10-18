@@ -51,7 +51,13 @@ const api: AppApi = {
     ipcRenderer.invoke('chat:abort', { conversationId }),
   onChatDelta: (callback) => subscribe('chat:delta', callback),
   onChatDone: (callback) => subscribe('chat:done', callback),
-  onChatError: (callback) => subscribe('chat:error', callback)
+  onChatError: (callback) => subscribe('chat:error', callback),
+  generateImage: (input) => ipcRenderer.invoke('image:generate', input),
+  abortImage: (conversationId) =>
+    ipcRenderer.invoke('image:abort', { conversationId }),
+  onImageProgress: (callback) => subscribe('image:progress', callback),
+  onImageDone: (callback) => subscribe('image:done', callback),
+  onImageError: (callback) => subscribe('image:error', callback)
 }
 
 contextBridge.exposeInMainWorld('api', api)
