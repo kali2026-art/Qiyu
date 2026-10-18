@@ -1,0 +1,50 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --bg: #fbf9f4;
+  --bg-elevated: #fffdf8;
+  --bg-sidebar: #f3efe6;
+  --border: #e2dbcd;
+  --border-strong: #ded5c4;
+  --text: #3d372e;
+  --text-secondary: #7d7466;
+  --text-tertiary: #a39a8a;
+  --accent: #a4553a;
+  --accent-soft: #f0e4d7;
+  --code-bg: #f6f2e9;
+  --danger: #a33b2b;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: system-ui, "Microsoft YaHei", sans-serif;
+  font-size: 14px;
+  line-height: 1.75;
+}
+
+.serif {
+  font-family: Georgia, "Songti SC", "Noto Serif SC", "SimSun", serif;
+}
+
+.mono {
+  font-family: "Cascadia Code", Consolas, monospace;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition: none !important;
+    animation: none !important;
+  }
+}

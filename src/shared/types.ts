@@ -1,0 +1,225 @@
+export type Role = 'user' | 'assistant'
+export type MessageStatus = 'done' | 'streaming' | 'aborted' | 'error'
+export type ErrorCode = 'auth' | 'not_found' | 'rate_limit' | 'server' | 'network' | 'aborted'
+export type MessageKind = 'text' | 'image' | 'sticker'
+export type ImageProvider = 'openai' | 'sdwebui' | 'comfyui'
+export type StickerSource = 'builtin' | 'user'
+export type MemorySource = 'auto' | 'manual'
+export type MemoryKind = 'core' | 'detail'
+
+export interface Sticker {
+  id: string
+  name: string
+  source: StickerSource
+  file: string
+}
+
+export interface ImageAttachment {
+  id: string
+  file: string
+  width: number
+  height: number
+  prompt: string
+  negativePrompt?: string
+  provider: ImageProvider
+  model?: string
+}
+
+export interface ChatMessage {
+  id: string
+  role: Role
+  kind: MessageKind
+  content: string
+  images?: ImageAttachment[]
+  sticker?: Sticker
+  personaId?: string | null
+  status: MessageStatus
+  error?: { code: ErrorCode; message: string }
+  createdAt: number
+}
+
+export interface Conversation {
+  id: string
+  title: string
+  createdAt: number
+  updatedAt: number
+  profileId: string
+  personaId: string | null
+  messages: ChatMessage[]
+}
+
+export interface MemoryItem {
+  id: string
+  kind: MemoryKind
+  content: string
+  source: MemorySource
+  enabled: boolean
+  createdAt: number
+  updatedAt: number
+}
+
+export interface ConversationMemory {
+  conversationId: string
+  personaId: string | null
+  lastExtractedMessageId: string | null
+  items: MemoryItem[]
+}
+
+export interface MemoryItemInput {
+  id?: string
+  kind: MemoryKind
+  content: string
+  enabled?: boolean
+}
+
+export const MEMORY_LIMITS = { core: 60, detail: 300 } as const
+export const MEMORY_INJECT_TOKENS = { core: 1200, detail: 800 } as const
+
+export interface ModelProfile {
+  id: string
+  name: string
+  baseUrl: string
+  model: string
+  apiKeyEnc: string
+  temperature: number
+  maxTokens?: number
+}
+
+export interface Persona {
+  id: string
+  name: string
+  description: string
+  systemPrompt: string
+  builtin: boolean
+}
+
+export interface PersonaInput {
+  id?: string
+  name: string
+  description: string
+  systemPrompt: string
+}
+
+export interface ImageProfile {
+  id: string
+  name: string
+  provider: ImageProvider
+  baseUrl: string
+  model?: string
+  apiKeyEnc?: string
+  width: number
+  height: number
+  steps: number
+  sampler?: string
+  negativePrompt?: string
+}
+
+export interface AppConfig {
+  version: 1
+  profiles: ModelProfile[]
+  activeProfileId: string | null
+  imageProfiles: ImageProfile[]
+  activeImageProfileId: string | null
+  personas: Persona[]
+  stickers: Sticker[]
+  sidebarCollapsed: boolean
+}
+
+export interface ModelProfileView extends Omit<ModelProfile, 'apiKeyEnc'> {
+  apiKeyMasked: string
+}
+
+export interface ModelProfileInput {
+  id?: string
+  name: string
+  baseUrl: string
+  model: string
+  apiKey?: string
+  temperature: number
+  maxTokens?: number
+}
+
+export interface ImageProfileView extends Omit<ImageProfile, 'apiKeyEnc'> {
+  apiKeyMasked: string
+}
+
+export interface ImageProfileInput {
+  id?: string
+  name: string
+  provider: ImageProvider
+  baseUrl: string
+  model?: string
+  apiKey?: string
+  width: number
+  height: number
+  steps: number
+  sampler?: string
+  negativePrompt?: string
+}
+
+export interface AppConfigView extends Omit<AppConfig, 'profiles' | 'imageProfiles'> {
+  profiles: ModelProfileView[]
+  imageProfiles: ImageProfileView[]
+}
+
+export interface ConversationSummary {
+  id: string
+  title: string
+  updatedAt: number
+  profileId: string
+  personaId: string | null
+}
+
+export interface ChatRequestMessage {
+  role: 'system' | 'user' | 'assistant'
+  content: string
+}
+
+export interface ChatProfileSecret {
+  baseUrl: string
+  model: string
+  apiKey: string
+  temperature: number
+  maxTokens?: number
+}
+
+export interface AppApi {
+  getConfig(): Promise<{
+    config: AppConfigView
+    activeProfile: ModelProfileView | null
+    builtinPersonas: Persona[]
+  }>
+  saveProfile(profile: ModelProfileInput): Promise<ModelProfileView>
+  deleteProfile(id: string): Promise<{ ok: true }>
+  setActiveProfile(id: string): Promise<{ ok: true }>
+  testConnection(profile: ModelProfileInput): Promise<{ ok: boolean; message: string }>
+  setSidebarCollapsed(collapsed: boolean): Promise<{ ok: true }>
+  listConversations(): Promise<ConversationSummary[]>
+  getConversation(id: string): Promise<Conversation>
+  createConversation(profileId: string, personaId?: string | null): Promise<Conversation>
+  renameConversation(id: string, title: string): Promise<ConversationSummary>
+  deleteConversation(id: string): Promise<{ ok: true }>
+  setConversationProfile(id: string, profileId: string): Promise<{ ok: true }>
+  sendChat(input: {
+    conversationId: string
+    userMessageId: string
+    assistantMessageId: string
+    content: string
+  }): Promise<{ ok: true }>
+  abortChat(conversationId: string): Promise<{ ok: true }>
+  onChatDelta(
+    cb: (payload: { conversationId: string; messageId: string; delta: string }) => void
+  ): () => void
+  onChatDone(
+    cb: (payload: { conversationId: string; messageId: string; content: string }) => void
+  ): () => void
+  onChatError(
+    cb: (payload: {
+      conversationId: string
+      messageId: string
+      code: ErrorCode
+      message: string
+      content: string
+    }) => void
+  ): () => void
+}
