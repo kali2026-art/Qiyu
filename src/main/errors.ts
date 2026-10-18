@@ -41,3 +41,8 @@ export function errorMessage(code: ErrorCode): string {
       return '已停止生成'
   }
 }
+
+export function httpError(status: number): AppError {
+  const code = mapHttpStatus(status)
+  return new AppError(code, errorMessage(code))
+}
