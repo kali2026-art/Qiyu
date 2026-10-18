@@ -280,6 +280,7 @@ export interface AppApi {
     userMessageId: string
     assistantMessageId: string
     content: string
+    stickerId?: string
   }): Promise<{ ok: true }>
   abortChat(conversationId: string): Promise<{ ok: true }>
   onChatDelta(

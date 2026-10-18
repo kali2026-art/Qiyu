@@ -1,12 +1,16 @@
-import { useEffect, useRef, type KeyboardEvent } from 'react'
+import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
+import type { Sticker } from '@shared/types'
+import EmojiPicker from './EmojiPicker'
 
 export interface ComposerProps {
   value: string
   disabled: boolean
   streaming: boolean
+  stickers: Sticker[]
   onChange: (value: string) => void
   onSend: () => void
   onStop: () => void
+  onSendSticker: (sticker: Sticker) => void
 }
 
 const LINE_HEIGHT = 28
@@ -17,11 +21,15 @@ export default function Composer({
   value,
   disabled,
   streaming,
+  stickers,
   onChange,
   onSend,
-  onStop
+  onStop,
+  onSendSticker
 }: ComposerProps): JSX.Element {
   const textareaRef = useRef<HTMLTextAreaElement>(null)
+  const emojiButtonRef = useRef<HTMLButtonElement>(null)
+  const [pickerOpen, setPickerOpen] = useState(false)
 
   useEffect(() => {
     const element = textareaRef.current
@@ -43,43 +51,91 @@ export default function Composer({
     onSend()
   }
 
+  function insertEmoji(char: string): void {
+    const element = textareaRef.current
+    const start = element?.selectionStart ?? value.length
+    const end = element?.selectionEnd ?? value.length
+
+    onChange(`${value.slice(0, start)}${char}${value.slice(end)}`)
+
+    window.requestAnimationFrame(() => {
+      element?.focus()
+      const caret = start + char.length
+      element?.setSelectionRange(caret, caret)
+    })
+  }
+
+  function closePicker(): void {
+    setPickerOpen(false)
+    window.requestAnimationFrame(() => emojiButtonRef.current?.focus())
+  }
+
+  function sendSticker(sticker: Sticker): void {
+    setPickerOpen(false)
+    onSendSticker(sticker)
+  }
+
   return (
     <div className="border-t border-line px-6 py-3">
-      <div className="mx-auto flex max-w-[760px] items-end gap-2 rounded-lg border border-line-strong bg-elevated px-3 py-2">
-        <textarea
-          ref={textareaRef}
-          aria-label="消息输入"
-          rows={1}
-          value={value}
-          disabled={disabled}
-          onChange={(event) => onChange(event.target.value)}
-          onKeyDown={handleKeyDown}
-          placeholder={
-            disabled ? '先添加模型配置' : '输入消息，Enter 发送，Shift+Enter 换行'
-          }
-          className="max-h-[168px] flex-1 resize-none bg-transparent text-sm leading-7 outline-none placeholder:text-ink-tertiary disabled:cursor-not-allowed"
-        />
-
-        {streaming ? (
-          <button
-            type="button"
-            onClick={onStop}
-            aria-label="停止生成"
-            className="shrink-0 rounded-md border border-line-strong px-3 py-1 text-xs text-ink-secondary hover:text-ink"
-          >
-            停止
-          </button>
-        ) : (
-          <button
-            type="button"
-            onClick={onSend}
-            disabled={disabled || !value.trim()}
-            aria-label="发送"
-            className="shrink-0 rounded-md bg-accent px-3 py-1 text-xs text-white disabled:cursor-not-allowed disabled:opacity-40"
-          >
-            发送
-          </button>
+      <div className="relative mx-auto max-w-[760px]">
+        {pickerOpen && (
+          <div className="absolute bottom-full left-0 mb-2 z-20">
+            <EmojiPicker
+              stickers={stickers}
+              onPickEmoji={insertEmoji}
+              onSendSticker={sendSticker}
+              onClose={closePicker}
+            />
+          </div>
         )}
+
+        <div className="flex items-end gap-2 rounded-lg border border-line-strong bg-elevated px-3 py-2">
+          <button
+            ref={emojiButtonRef}
+            type="button"
+            aria-label="表情与表情包"
+            aria-expanded={pickerOpen}
+            onClick={() => setPickerOpen((open) => !open)}
+            className="shrink-0 self-end rounded px-1 pb-1 text-lg leading-6 text-ink-secondary hover:text-ink"
+          >
+            <span aria-hidden="true">☺</span>
+          </button>
+
+          <textarea
+            ref={textareaRef}
+            aria-label="消息输入"
+            rows={1}
+            value={value}
+            disabled={disabled}
+            onChange={(event) => onChange(event.target.value)}
+            onKeyDown={handleKeyDown}
+            placeholder={
+              disabled ? '先添加模型配置' : '输入消息，Enter 发送，Shift+Enter 换行'
+            }
+            className="max-h-[168px] flex-1 resize-none bg-transparent text-sm leading-7 outline-none placeholder:text-ink-tertiary disabled:cursor-not-allowed"
+          />
+
+          {streaming ? (
+            <button
+              type="button"
+              onClick={onStop}
+              aria-label="停止生成"
+              className="shrink-0 rounded-md border border-line-strong px-3 py-1 text-xs text-ink-secondary hover:text-ink"
+            >
+              停止
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={onSend}
+              disabled={disabled || !value.trim()}
+              aria-label="发送"
+              className="shrink-0 rounded-md bg-accent px-3 py-1 text-xs text-white disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              发送
+            </button>
+          )}
+        </div>
       </div>
     </div>
   )

@@ -7,9 +7,11 @@ import type {
   Conversation,
   ImageProfileInput,
   ModelProfileInput,
-  PersonaInput
+  PersonaInput,
+  Sticker
 } from '../shared/types'
 import { buildContextMessages } from './chat/context'
+import { buildStickerInstruction } from './chat/prompt'
 import { ChatService } from './chat/service'
 import { DEFAULT_CONVERSATION_TITLE, deriveTitle } from './chat/title'
 import { AppError, mapFetchError } from './errors'
@@ -37,6 +39,7 @@ interface ChatSendInput {
   userMessageId: string
   assistantMessageId: string
   content: string
+  stickerId?: string
 }
 
 interface ActiveTask {
@@ -320,13 +323,18 @@ export function registerIpc(deps: IpcDeps): void {
     }
 
     const conversation = await repo.get(input.conversationId)
+    const sticker = input.stickerId ? stickerService.resolve(input.stickerId) : null
+    if (input.stickerId && !sticker) {
+      throw new AppError('not_found', '表情包不存在')
+    }
+
     const profile = configStore.getProfileSecret(conversation.profileId)
     if (!profile) {
       throw new AppError('not_found', '所用模型已删除，请到设置中重新选择')
     }
 
     const updated = await repo.mutate(input.conversationId, (draft) => {
-      applyUserMessage(draft, input)
+      applyUserMessage(draft, input, sticker)
       draft.messages.push({
         id: input.assistantMessageId,
         role: 'assistant',
@@ -337,7 +345,11 @@ export function registerIpc(deps: IpcDeps): void {
         createdAt: Date.now()
       })
       if (draft.title === DEFAULT_CONVERSATION_TITLE) {
-        draft.title = deriveTitle({ kind: 'text', content: input.content })
+        draft.title = deriveTitle({
+          kind: sticker ? 'sticker' : 'text',
+          content: input.content,
+          stickerName: sticker?.name
+        })
       }
     })
 
@@ -347,7 +359,8 @@ export function registerIpc(deps: IpcDeps): void {
     const persona = configStore.getPersona(updated.personaId)
     const messages = buildContextMessages({
       messages: updated.messages,
-      personaPrompt: persona?.systemPrompt
+      personaPrompt: persona?.systemPrompt,
+      stickerInstruction: buildStickerInstruction(stickerService.list())
     })
 
     void runStream({
@@ -364,7 +377,8 @@ export function registerIpc(deps: IpcDeps): void {
 
 function applyUserMessage(
   conversation: Conversation,
-  input: ChatSendInput
+  input: ChatSendInput,
+  sticker: Sticker | null
 ): void {
   const index = conversation.messages.findIndex(
     (message) => message.id === input.userMessageId
@@ -379,8 +393,9 @@ function applyUserMessage(
   conversation.messages.push({
     id: input.userMessageId,
     role: 'user',
-    kind: 'text',
+    kind: sticker ? 'sticker' : 'text',
     content: input.content,
+    ...(sticker ? { sticker } : {}),
     personaId: conversation.personaId,
     status: 'done',
     createdAt: Date.now()

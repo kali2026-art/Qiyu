@@ -65,9 +65,11 @@ export default function App(): JSX.Element {
           value={store.draft}
           disabled={!store.activeProfile}
           streaming={Boolean(current && store.streams[current.id])}
+          stickers={store.stickers}
           onChange={store.setDraft}
           onSend={() => void store.sendMessage(store.draft)}
           onStop={() => void store.stopGenerating()}
+          onSendSticker={(sticker) => void store.sendSticker(sticker)}
         />
       </div>
 

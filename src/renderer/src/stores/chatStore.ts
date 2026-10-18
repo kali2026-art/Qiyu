@@ -70,6 +70,7 @@ export interface ChatState {
   openSettings: () => void
   closeSettings: () => void
   sendMessage: (content: string) => Promise<void>
+  sendSticker: (sticker: Sticker) => Promise<void>
   stopGenerating: () => Promise<void>
   regenerate: (assistantMessageId: string) => Promise<void>
   editAndResend: (userMessageId: string, content: string) => Promise<void>
@@ -441,6 +442,38 @@ export const useChatStore = create<ChatState>((set, get) => ({
     })
   },
 
+  sendSticker: async (sticker) => {
+    const state = get()
+    if (!state.activeProfile) {
+      set({ settingsOpen: true })
+      return
+    }
+
+    let current = state.current
+    if (!current) {
+      await get().createConversation()
+      current = get().current
+    }
+    if (!current || get().streams[current.id]) return
+
+    await runTurn({
+      conversation: current,
+      userMessage: {
+        id: newId(),
+        role: 'user',
+        kind: 'sticker',
+        content: sticker.name,
+        sticker,
+        personaId: current.personaId,
+        status: 'done',
+        createdAt: Date.now()
+      },
+      content: sticker.name,
+      stickerId: sticker.id,
+      truncateAt: current.messages.length
+    })
+  },
+
   regenerate: async (assistantMessageId) => {
     const { current, activeProfile, streams } = get()
     if (!current || !activeProfile || streams[current.id]) return
@@ -504,6 +537,7 @@ interface TurnInput {
   conversation: Conversation
   userMessage: ChatMessage
   content: string
+  stickerId?: string
   truncateAt: number
 }
 
@@ -517,6 +551,7 @@ async function runTurn({
   conversation,
   userMessage,
   content,
+  stickerId,
   truncateAt
 }: TurnInput): Promise<void> {
   const assistantMessageId = newId()
@@ -551,7 +586,8 @@ async function runTurn({
       conversationId: conversation.id,
       userMessageId: userMessage.id,
       assistantMessageId,
-      content
+      content,
+      stickerId
     })
     await useChatStore.getState().reloadConversations()
   } catch (error) {
