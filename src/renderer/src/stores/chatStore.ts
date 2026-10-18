@@ -8,7 +8,8 @@ import type {
   ImageProfileView,
   ModelProfileInput,
   ModelProfileView,
-  Persona
+  Persona,
+  PersonaInput
 } from '@shared/types'
 import { newId } from '../lib/id'
 
@@ -55,6 +56,9 @@ export interface ChatState {
   listComfyCheckpoints: (
     input: ImageProfileInput
   ) => Promise<{ ok: boolean; checkpoints: string[]; message?: string }>
+  savePersona: (input: PersonaInput) => Promise<Persona>
+  deletePersona: (id: string) => Promise<void>
+  duplicatePersona: (id: string) => Promise<Persona>
   setDraft: (draft: string) => void
   openSettings: () => void
   closeSettings: () => void
@@ -350,6 +354,23 @@ export const useChatStore = create<ChatState>((set, get) => ({
   testImageConnection: (input) => window.api.testImageConnection(input),
 
   listComfyCheckpoints: (input) => window.api.listComfyCheckpoints(input),
+
+  savePersona: async (input) => {
+    const persona = await window.api.savePersona(input)
+    await get().reloadConfig()
+    return persona
+  },
+
+  deletePersona: async (id) => {
+    await window.api.deletePersona(id)
+    await get().reloadConfig()
+  },
+
+  duplicatePersona: async (id) => {
+    const persona = await window.api.duplicatePersona(id)
+    await get().reloadConfig()
+    return persona
+  },
 
   setDraft: (draft) => set({ draft }),
   openSettings: () => set({ settingsOpen: true }),

@@ -4,7 +4,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 import SettingsDialog from '@renderer/components/SettingsDialog'
-import type { ModelProfileView } from '@shared/types'
+import type { ImageProfileView, ModelProfileView, Persona } from '@shared/types'
 
 const profiles: ModelProfileView[] = [
   {
@@ -26,6 +26,37 @@ const profiles: ModelProfileView[] = [
   }
 ]
 
+const imageProfiles: ImageProfileView[] = [
+  {
+    id: 'img1',
+    name: '本地 SD',
+    provider: 'sdwebui',
+    baseUrl: 'http://127.0.0.1:7860',
+    apiKeyMasked: '',
+    width: 512,
+    height: 768,
+    steps: 20,
+    sampler: 'Euler a'
+  }
+]
+
+const personas: Persona[] = [
+  {
+    id: 'builtin:general',
+    name: '通用助手',
+    description: '准确、简洁',
+    systemPrompt: '你是一个可靠的中文助手。',
+    builtin: true
+  },
+  {
+    id: 'persona-1',
+    name: '我的写手',
+    description: '写作',
+    systemPrompt: '你是一名中文文字编辑。',
+    builtin: false
+  }
+]
+
 function setup(overrides: Partial<ComponentProps<typeof SettingsDialog>> = {}) {
   const props = {
     profiles,
@@ -34,6 +65,24 @@ function setup(overrides: Partial<ComponentProps<typeof SettingsDialog>> = {}) {
     onDelete: vi.fn().mockResolvedValue(undefined),
     onSetDefault: vi.fn().mockResolvedValue(undefined),
     onTestConnection: vi.fn().mockResolvedValue({ ok: true, message: '连接成功' }),
+    imageProfiles,
+    activeImageProfileId: 'img1',
+    onSaveImageProfile: vi.fn().mockResolvedValue(imageProfiles[0]),
+    onDeleteImageProfile: vi.fn().mockResolvedValue(undefined),
+    onSetDefaultImageProfile: vi.fn().mockResolvedValue(undefined),
+    onTestImageConnection: vi.fn().mockResolvedValue({ ok: true, message: '连接成功' }),
+    onListComfyCheckpoints: vi
+      .fn()
+      .mockResolvedValue({ ok: true, checkpoints: ['sd15.safetensors'] }),
+    personas,
+    onSavePersona: vi.fn().mockResolvedValue(personas[1]),
+    onDeletePersona: vi.fn().mockResolvedValue(undefined),
+    onDuplicatePersona: vi.fn().mockResolvedValue({
+      ...personas[0],
+      id: 'persona-copy',
+      name: '通用助手（副本）',
+      builtin: false
+    }),
     onClose: vi.fn(),
     ...overrides
   }
@@ -164,6 +213,134 @@ describe('SettingsDialog', () => {
     expect(
       screen.getByRole('tab', { name: '生图服务' }).getAttribute('aria-selected')
     ).toBe('true')
-    expect(screen.getByText('生图服务将在后续任务中实现。')).not.toBeNull()
+    expect(screen.getByLabelText('生图配置表单')).not.toBeNull()
+    expect(screen.queryByText('生图服务将在后续任务中实现。')).toBeNull()
+  })
+
+  it('生图配置保存尺寸、步数与采样器', async () => {
+    const user = userEvent.setup()
+    const props = setup()
+
+    await user.click(screen.getByRole('tab', { name: '生图服务' }))
+    await user.click(screen.getByText('新增配置'))
+
+    await user.type(screen.getByLabelText('生图配置名称'), '本地 SD')
+    fireEvent.change(screen.getByLabelText('服务类型'), {
+      target: { value: 'sdwebui' }
+    })
+    await user.type(screen.getByLabelText('Base URL'), 'http://127.0.0.1:7860')
+    fireEvent.change(screen.getByLabelText('宽度'), { target: { value: '768' } })
+    fireEvent.change(screen.getByLabelText('高度'), { target: { value: '1024' } })
+    fireEvent.change(screen.getByLabelText('采样步数'), { target: { value: '28' } })
+    await user.type(screen.getByLabelText('采样器'), 'Euler a')
+    await user.type(screen.getByLabelText('负向提示词'), '模糊，低质量')
+    await user.click(screen.getByText('保存生图配置'))
+
+    await waitFor(() => expect(props.onSaveImageProfile).toHaveBeenCalledTimes(1))
+    expect(props.onSaveImageProfile).toHaveBeenCalledWith({
+      name: '本地 SD',
+      provider: 'sdwebui',
+      baseUrl: 'http://127.0.0.1:7860',
+      width: 768,
+      height: 1024,
+      steps: 28,
+      sampler: 'Euler a',
+      negativePrompt: '模糊，低质量'
+    })
+  })
+
+  it('ComfyUI 拉取 checkpoint 失败时允许手动填写', async () => {
+    const user = userEvent.setup()
+    const props = setup({
+      onListComfyCheckpoints: vi.fn().mockResolvedValue({
+        ok: false,
+        checkpoints: [],
+        message: '无法连接 ComfyUI'
+      })
+    })
+
+    await user.click(screen.getByRole('tab', { name: '生图服务' }))
+    await user.click(screen.getByText('新增配置'))
+    await user.type(screen.getByLabelText('生图配置名称'), 'Comfy')
+    fireEvent.change(screen.getByLabelText('服务类型'), {
+      target: { value: 'comfyui' }
+    })
+    await user.type(screen.getByLabelText('Base URL'), 'http://127.0.0.1:8188')
+    await user.click(screen.getByText('拉取模型'))
+
+    expect(await screen.findByText('无法连接 ComfyUI')).not.toBeNull()
+
+    await user.type(screen.getByLabelText('checkpoint'), 'sd15.safetensors')
+    await user.click(screen.getByText('保存生图配置'))
+
+    await waitFor(() => expect(props.onSaveImageProfile).toHaveBeenCalledTimes(1))
+    expect(props.onSaveImageProfile).toHaveBeenCalledWith(
+      expect.objectContaining({
+        name: 'Comfy',
+        provider: 'comfyui',
+        model: 'sd15.safetensors'
+      })
+    )
+  })
+
+  it('内置人格只读并可复制为自定义', async () => {
+    const user = userEvent.setup()
+    const props = setup()
+
+    await user.click(screen.getByRole('tab', { name: '预设人格' }))
+    await user.click(screen.getByText('通用助手'))
+
+    expect((screen.getByLabelText('人格名称') as HTMLInputElement).readOnly).toBe(
+      true
+    )
+    expect(screen.queryByText('删除人格')).toBeNull()
+
+    await user.click(screen.getByText('复制为自定义'))
+
+    await waitFor(() =>
+      expect(props.onDuplicatePersona).toHaveBeenCalledWith('builtin:general')
+    )
+  })
+
+  it('新增自定义人格保存表单字段', async () => {
+    const user = userEvent.setup()
+    const props = setup()
+
+    await user.click(screen.getByRole('tab', { name: '预设人格' }))
+    await user.click(screen.getByText('新增人格'))
+    await user.type(screen.getByLabelText('人格名称'), '严谨工程师')
+    await user.type(screen.getByLabelText('人格描述'), '先问清楚再回答')
+    await user.type(screen.getByLabelText('系统设定'), '你是一名严谨的工程师。')
+    await user.click(screen.getByText('保存人格'))
+
+    await waitFor(() => expect(props.onSavePersona).toHaveBeenCalledTimes(1))
+    expect(props.onSavePersona).toHaveBeenCalledWith({
+      name: '严谨工程师',
+      description: '先问清楚再回答',
+      systemPrompt: '你是一名严谨的工程师。'
+    })
+  })
+
+  it('删除自定义人格需确认', async () => {
+    const user = userEvent.setup()
+    const props = setup()
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true)
+
+    await user.click(screen.getByRole('tab', { name: '预设人格' }))
+    await user.click(screen.getByText('我的写手'))
+    await user.click(screen.getByText('删除人格'))
+
+    await waitFor(() => expect(props.onDeletePersona).toHaveBeenCalledWith('persona-1'))
+
+    confirm.mockRestore()
+  })
+
+  it('表情包页暂时显示占位文案', async () => {
+    const user = userEvent.setup()
+    setup()
+
+    await user.click(screen.getByRole('tab', { name: '表情包' }))
+
+    expect(screen.getByText('表情包将在后续任务中实现。')).not.toBeNull()
   })
 })

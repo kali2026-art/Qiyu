@@ -79,6 +79,17 @@ export default function App(): JSX.Element {
           onDelete={store.deleteProfile}
           onSetDefault={store.setDefaultProfile}
           onTestConnection={store.testConnection}
+          imageProfiles={store.config?.imageProfiles ?? []}
+          activeImageProfileId={store.activeImageProfile?.id ?? null}
+          onSaveImageProfile={store.saveImageProfile}
+          onDeleteImageProfile={store.deleteImageProfile}
+          onSetDefaultImageProfile={store.setActiveImageProfile}
+          onTestImageConnection={store.testImageConnection}
+          onListComfyCheckpoints={store.listComfyCheckpoints}
+          personas={[...store.builtinPersonas, ...(store.config?.personas ?? [])]}
+          onSavePersona={store.savePersona}
+          onDeletePersona={store.deletePersona}
+          onDuplicatePersona={store.duplicatePersona}
           onClose={store.closeSettings}
         />
       )}
