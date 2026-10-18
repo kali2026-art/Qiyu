@@ -12,7 +12,8 @@ import type {
   ModelProfileInput,
   ModelProfileView,
   Persona,
-  PersonaInput
+  PersonaInput,
+  Sticker
 } from '../../shared/types'
 import { KeyedQueue, atomicWriteJson, ensureDir, readJson } from './fs'
 import { BUILTIN_PERSONAS } from '../personas/builtin'
@@ -330,6 +331,15 @@ export class ConfigStore {
 
   async setSidebarCollapsed(collapsed: boolean): Promise<void> {
     this.config.sidebarCollapsed = collapsed
+    await this.persist()
+  }
+
+  getStickers(): Sticker[] {
+    return this.config.stickers.map((sticker) => ({ ...sticker }))
+  }
+
+  async saveStickers(stickers: Sticker[]): Promise<void> {
+    this.config.stickers = stickers.map((sticker) => ({ ...sticker }))
     await this.persist()
   }
 
