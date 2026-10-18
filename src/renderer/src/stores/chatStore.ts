@@ -40,6 +40,8 @@ export interface ChatState {
   closeSettings: () => void
   sendMessage: (content: string) => Promise<void>
   stopGenerating: () => Promise<void>
+  regenerate: (assistantMessageId: string) => Promise<void>
+  editAndResend: (userMessageId: string, content: string) => Promise<void>
 }
 
 const IPC_PREFIX = /^Error invoking remote method '[^']+': (?:Error: )?/
@@ -280,7 +282,71 @@ export const useChatStore = create<ChatState>((set, get) => ({
 
   sendMessage: async (content) => {
     const text = content.trim()
+    const state = get()
+
+    if (!text) return
+    if (!state.activeProfile) {
+      set({ settingsOpen: true })
+      return
+    }
+
+    let current = state.current
+    if (!current) {
+      await get().createConversation()
+      current = get().current
+    }
+    if (!current || get().streams[current.id]) return
+
+    set({ draft: '' })
+
+    await runTurn({
+      conversation: current,
+      userMessage: {
+        id: newId(),
+        role: 'user',
+        kind: 'text',
+        content: text,
+        personaId: current.personaId,
+        status: 'done',
+        createdAt: Date.now()
+      },
+      content: text,
+      truncateAt: current.messages.length
+    })
+  },
+
+  regenerate: async (assistantMessageId) => {
     const { current, activeProfile, streams } = get()
+    if (!current || !activeProfile || streams[current.id]) return
+
+    const assistantIndex = current.messages.findIndex(
+      (message) => message.id === assistantMessageId
+    )
+    if (assistantIndex === -1) return
+
+    let userIndex = -1
+    for (let index = assistantIndex - 1; index >= 0; index -= 1) {
+      if (current.messages[index].role === 'user') {
+        userIndex = index
+        break
+      }
+    }
+    if (userIndex === -1) return
+
+    const userMessage = current.messages[userIndex]
+
+    await runTurn({
+      conversation: current,
+      userMessage,
+      content: userMessage.content,
+      truncateAt: userIndex
+    })
+  },
+
+  editAndResend: async (userMessageId, content) => {
+    const text = content.trim()
+    const { current, activeProfile, streams } = get()
+
     if (!text || !current) return
     if (!activeProfile) {
       set({ settingsOpen: true })
@@ -288,76 +354,17 @@ export const useChatStore = create<ChatState>((set, get) => ({
     }
     if (streams[current.id]) return
 
-    const userMessageId = newId()
-    const assistantMessageId = newId()
-    const createdAt = Date.now()
+    const userIndex = current.messages.findIndex(
+      (message) => message.id === userMessageId
+    )
+    if (userIndex === -1) return
 
-    set((state) => {
-      if (state.current?.id !== current.id) return state
-
-      return {
-        draft: '',
-        error: null,
-        current: {
-          ...state.current,
-          messages: [
-            ...state.current.messages,
-            {
-              id: userMessageId,
-              role: 'user',
-              kind: 'text',
-              content: text,
-              personaId: state.current.personaId,
-              status: 'done',
-              createdAt
-            },
-            {
-              id: assistantMessageId,
-              role: 'assistant',
-              kind: 'text',
-              content: '',
-              personaId: state.current.personaId,
-              status: 'streaming',
-              createdAt
-            }
-          ]
-        },
-        streams: {
-          ...state.streams,
-          [current.id]: { messageId: assistantMessageId, content: '' }
-        }
-      }
+    await runTurn({
+      conversation: current,
+      userMessage: current.messages[userIndex],
+      content: text,
+      truncateAt: userIndex
     })
-
-    try {
-      await window.api.sendChat({
-        conversationId: current.id,
-        userMessageId,
-        assistantMessageId,
-        content: text
-      })
-      await get().reloadConversations()
-    } catch (error) {
-      const message = errorText(error)
-
-      set((state) => {
-        const streams = { ...state.streams }
-        delete streams[current.id]
-
-        return {
-          streams,
-          error: message,
-          current:
-            state.current?.id === current.id
-              ? patchMessage(state.current, assistantMessageId, (item) => ({
-                  ...item,
-                  status: 'error',
-                  error: { code: 'server', message }
-                }))
-              : state.current
-        }
-      })
-    }
   },
 
   stopGenerating: async () => {
@@ -366,3 +373,80 @@ export const useChatStore = create<ChatState>((set, get) => ({
     await window.api.abortChat(current.id)
   }
 }))
+
+interface TurnInput {
+  conversation: Conversation
+  userMessage: ChatMessage
+  content: string
+  truncateAt: number
+}
+
+/**
+ * 统一处理「一轮发送」：
+ * 1. 本地截断到 truncateAt，重新放入用户消息，追加助手占位；
+ * 2. 复用已存在的 userMessageId 调用 chat:send，主进程会做同样的截断；
+ * 3. 同步调用失败时把助手消息标记为 error。
+ */
+async function runTurn({
+  conversation,
+  userMessage,
+  content,
+  truncateAt
+}: TurnInput): Promise<void> {
+  const assistantMessageId = newId()
+
+  useChatStore.setState((state) => {
+    if (state.current?.id !== conversation.id) return {}
+
+    const messages = state.current.messages.slice(0, truncateAt)
+    messages.push({ ...userMessage, content, status: 'done' })
+    messages.push({
+      id: assistantMessageId,
+      role: 'assistant',
+      kind: 'text',
+      content: '',
+      personaId: state.current.personaId,
+      status: 'streaming',
+      createdAt: Date.now()
+    })
+
+    return {
+      error: null,
+      current: { ...state.current, messages },
+      streams: {
+        ...state.streams,
+        [conversation.id]: { messageId: assistantMessageId, content: '' }
+      }
+    }
+  })
+
+  try {
+    await window.api.sendChat({
+      conversationId: conversation.id,
+      userMessageId: userMessage.id,
+      assistantMessageId,
+      content
+    })
+    await useChatStore.getState().reloadConversations()
+  } catch (error) {
+    const message = errorText(error)
+
+    useChatStore.setState((state) => {
+      const streams = { ...state.streams }
+      delete streams[conversation.id]
+
+      return {
+        streams,
+        error: message,
+        current:
+          state.current?.id === conversation.id
+            ? patchMessage(state.current, assistantMessageId, (item) => ({
+                ...item,
+                status: 'error',
+                error: { code: 'server', message }
+              }))
+            : state.current
+      }
+    })
+  }
+}

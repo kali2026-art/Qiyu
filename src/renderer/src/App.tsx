@@ -1,5 +1,6 @@
 import { useEffect } from 'react'
 import ChatHeader from './components/ChatHeader'
+import Composer from './components/Composer'
 import EmptyState from './components/EmptyState'
 import MessageList from './components/MessageList'
 import Sidebar from './components/Sidebar'
@@ -44,6 +45,8 @@ export default function App(): JSX.Element {
             <MessageList
               messages={current.messages}
               streamingMessageId={store.streams[current.id]?.messageId ?? null}
+              onRegenerate={(id) => void store.regenerate(id)}
+              onEditAndResend={(id, content) => void store.editAndResend(id, content)}
             />
           ) : (
             <EmptyState
@@ -54,9 +57,14 @@ export default function App(): JSX.Element {
           )}
         </main>
 
-        <div className="border-t border-line px-6 py-3 text-sm text-ink-tertiary">
-          输入区加载中…
-        </div>
+        <Composer
+          value={store.draft}
+          disabled={!store.activeProfile}
+          streaming={Boolean(current && store.streams[current.id])}
+          onChange={store.setDraft}
+          onSend={() => void store.sendMessage(store.draft)}
+          onStop={() => void store.stopGenerating()}
+        />
       </div>
 
       {store.settingsOpen && (

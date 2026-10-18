@@ -4,6 +4,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import MessageList from '@renderer/components/MessageList'
 import type { ChatMessage } from '@shared/types'
 
+const noop = (): void => {}
+
 function message(
   id: string,
   content: string,
@@ -19,7 +21,12 @@ afterEach(() => {
 describe('MessageList', () => {
   it('渲染所有消息', () => {
     render(
-      <MessageList messages={[message('a', '第一条'), message('b', '第二条')]} streamingMessageId={null} />
+      <MessageList
+        messages={[message('a', '第一条'), message('b', '第二条')]}
+        streamingMessageId={null}
+        onRegenerate={noop}
+        onEditAndResend={noop}
+      />
     )
 
     expect(screen.getByText('第一条')).not.toBeNull()
@@ -27,13 +34,27 @@ describe('MessageList', () => {
   })
 
   it('贴底时不显示回到底部', () => {
-    render(<MessageList messages={[message('a', '内容')]} streamingMessageId={null} />)
+    render(
+      <MessageList
+        messages={[message('a', '内容')]}
+        streamingMessageId={null}
+        onRegenerate={noop}
+        onEditAndResend={noop}
+      />
+    )
 
     expect(screen.queryByRole('button', { name: '回到底部' })).toBeNull()
   })
 
   it('上滑后显示回到底部，点击后隐藏', () => {
-    render(<MessageList messages={[message('a', '内容')]} streamingMessageId={null} />)
+    render(
+      <MessageList
+        messages={[message('a', '内容')]}
+        streamingMessageId={null}
+        onRegenerate={noop}
+        onEditAndResend={noop}
+      />
+    )
 
     const log = screen.getByRole('log')
 
@@ -52,7 +73,14 @@ describe('MessageList', () => {
   it('流式内容每 500ms 合并播报一次', () => {
     vi.useFakeTimers()
 
-    render(<MessageList messages={[message('a', '正在生成', 'streaming')]} streamingMessageId="a" />)
+    render(
+      <MessageList
+        messages={[message('a', '正在生成', 'streaming')]}
+        streamingMessageId="a"
+        onRegenerate={noop}
+        onEditAndResend={noop}
+      />
+    )
 
     const live = document.querySelector('[aria-live="polite"]')
     expect(live?.textContent).toBe('')

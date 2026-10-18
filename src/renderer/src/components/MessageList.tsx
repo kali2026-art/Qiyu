@@ -5,6 +5,8 @@ import MessageItem from './MessageItem'
 export interface MessageListProps {
   messages: ChatMessage[]
   streamingMessageId: string | null
+  onRegenerate: (messageId: string) => void
+  onEditAndResend: (messageId: string, content: string) => void
 }
 
 const BOTTOM_THRESHOLD = 80
@@ -12,7 +14,9 @@ const ANNOUNCE_INTERVAL = 500
 
 export default function MessageList({
   messages,
-  streamingMessageId
+  streamingMessageId,
+  onRegenerate,
+  onEditAndResend
 }: MessageListProps): JSX.Element {
   const scrollRef = useRef<HTMLDivElement>(null)
   const messagesRef = useRef(messages)
@@ -71,6 +75,8 @@ export default function MessageList({
               key={message.id}
               message={message}
               streaming={message.id === streamingMessageId}
+              onRegenerate={onRegenerate}
+              onEditAndResend={onEditAndResend}
             />
           ))}
         </div>
