@@ -7,6 +7,7 @@ import { resolveMediaPath } from './media'
 import { cleanupStaleTmp, ensureDir } from './storage/fs'
 import { ConfigStore } from './storage/config'
 import { ConversationRepo } from './storage/conversations'
+import { StickerService } from './stickers/service'
 
 protocol.registerSchemesAsPrivileged([
   {
@@ -45,8 +46,12 @@ async function bootstrap(): Promise<void> {
   const dataDir = process.env.AI_CHAT_DATA_DIR ?? app.getPath('userData')
   const imagesDir = join(dataDir, 'images')
   const stickersDir = join(dataDir, 'stickers')
+  const builtinStickersDir = app.isPackaged
+    ? join(process.resourcesPath, 'resources', 'stickers', 'builtin')
+    : join(app.getAppPath(), 'resources', 'stickers', 'builtin')
 
   await ensureDir(dataDir)
+  await ensureDir(stickersDir)
   await cleanupStaleTmp(dataDir, 24 * 60 * 60 * 1000)
 
   const configStore = new ConfigStore(dataDir, {
@@ -62,7 +67,8 @@ async function bootstrap(): Promise<void> {
   protocol.handle('media', async (request) => {
     const filePath = resolveMediaPath(request.url, {
       images: imagesDir,
-      stickers: stickersDir
+      stickers: stickersDir,
+      builtinStickers: builtinStickersDir
     })
     if (!filePath) return new Response('Not found', { status: 404 })
     try {
@@ -89,6 +95,7 @@ async function bootstrap(): Promise<void> {
     configStore,
     repo,
     chatService: new ChatService(),
+    stickerService: new StickerService(stickersDir, builtinStickersDir, configStore),
     getWindow: () => mainWindow
   })
 

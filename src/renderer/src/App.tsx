@@ -90,6 +90,10 @@ export default function App(): JSX.Element {
           onSavePersona={store.savePersona}
           onDeletePersona={store.deletePersona}
           onDuplicatePersona={store.duplicatePersona}
+          stickers={store.stickers}
+          onImportStickers={store.importStickers}
+          onRenameSticker={store.renameSticker}
+          onDeleteSticker={store.deleteSticker}
           onClose={store.closeSettings}
         />
       )}

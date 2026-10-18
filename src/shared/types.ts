@@ -261,6 +261,10 @@ export interface AppApi {
   savePersona(input: PersonaInput): Promise<Persona>
   deletePersona(id: string): Promise<{ ok: true }>
   duplicatePersona(id: string): Promise<Persona>
+  listStickers(): Promise<Sticker[]>
+  importStickers(): Promise<StickerImportResult>
+  renameSticker(id: string, name: string): Promise<Sticker>
+  deleteSticker(id: string): Promise<{ ok: true }>
   listConversations(): Promise<ConversationSummary[]>
   getConversation(id: string): Promise<Conversation>
   createConversation(profileId: string, personaId?: string | null): Promise<Conversation>

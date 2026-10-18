@@ -4,7 +4,12 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 import SettingsDialog from '@renderer/components/SettingsDialog'
-import type { ImageProfileView, ModelProfileView, Persona } from '@shared/types'
+import type {
+  ImageProfileView,
+  ModelProfileView,
+  Persona,
+  Sticker
+} from '@shared/types'
 
 const profiles: ModelProfileView[] = [
   {
@@ -57,6 +62,10 @@ const personas: Persona[] = [
   }
 ]
 
+const stickers: Sticker[] = [
+  { id: 'builtin:smile', name: '微笑', source: 'builtin', file: 'smile.png' }
+]
+
 function setup(overrides: Partial<ComponentProps<typeof SettingsDialog>> = {}) {
   const props = {
     profiles,
@@ -83,6 +92,10 @@ function setup(overrides: Partial<ComponentProps<typeof SettingsDialog>> = {}) {
       name: '通用助手（副本）',
       builtin: false
     }),
+    stickers,
+    onImportStickers: vi.fn().mockResolvedValue({ imported: [], errors: [] }),
+    onRenameSticker: vi.fn().mockResolvedValue(stickers[0]),
+    onDeleteSticker: vi.fn().mockResolvedValue(undefined),
     onClose: vi.fn(),
     ...overrides
   }
@@ -335,12 +348,13 @@ describe('SettingsDialog', () => {
     confirm.mockRestore()
   })
 
-  it('表情包页暂时显示占位文案', async () => {
+  it('表情包标签展示内置表情', async () => {
     const user = userEvent.setup()
     setup()
 
     await user.click(screen.getByRole('tab', { name: '表情包' }))
 
-    expect(screen.getByText('表情包将在后续任务中实现。')).not.toBeNull()
+    expect(screen.getByText('内置表情')).not.toBeNull()
+    expect(screen.getByAltText('微笑')).not.toBeNull()
   })
 })

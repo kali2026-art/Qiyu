@@ -9,7 +9,9 @@ import type {
   ModelProfileInput,
   ModelProfileView,
   Persona,
-  PersonaInput
+  PersonaInput,
+  Sticker,
+  StickerImportResult
 } from '@shared/types'
 import { newId } from '../lib/id'
 
@@ -24,6 +26,7 @@ export interface ChatState {
   activeProfile: ModelProfileView | null
   activeImageProfile: ImageProfileView | null
   builtinPersonas: Persona[]
+  stickers: Sticker[]
   conversations: ConversationSummary[]
   current: Conversation | null
   streams: Record<string, StreamState>
@@ -59,6 +62,10 @@ export interface ChatState {
   savePersona: (input: PersonaInput) => Promise<Persona>
   deletePersona: (id: string) => Promise<void>
   duplicatePersona: (id: string) => Promise<Persona>
+  reloadStickers: () => Promise<void>
+  importStickers: () => Promise<StickerImportResult>
+  renameSticker: (id: string, name: string) => Promise<Sticker>
+  deleteSticker: (id: string) => Promise<void>
   setDraft: (draft: string) => void
   openSettings: () => void
   closeSettings: () => void
@@ -94,6 +101,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
   activeProfile: null,
   activeImageProfile: null,
   builtinPersonas: [],
+  stickers: [],
   conversations: [],
   current: null,
   streams: {},
@@ -175,6 +183,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
     })
 
     await get().reloadConfig()
+    await get().reloadStickers()
     await get().reloadConversations()
 
     const first = get().conversations[0]
@@ -370,6 +379,27 @@ export const useChatStore = create<ChatState>((set, get) => ({
     const persona = await window.api.duplicatePersona(id)
     await get().reloadConfig()
     return persona
+  },
+
+  reloadStickers: async () => {
+    set({ stickers: await window.api.listStickers() })
+  },
+
+  importStickers: async () => {
+    const result = await window.api.importStickers()
+    await get().reloadStickers()
+    return result
+  },
+
+  renameSticker: async (id, name) => {
+    const sticker = await window.api.renameSticker(id, name)
+    await get().reloadStickers()
+    return sticker
+  },
+
+  deleteSticker: async (id) => {
+    await window.api.deleteSticker(id)
+    await get().reloadStickers()
   },
 
   setDraft: (draft) => set({ draft }),

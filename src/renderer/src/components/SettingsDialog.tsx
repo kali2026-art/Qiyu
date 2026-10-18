@@ -5,7 +5,9 @@ import type {
   ModelProfileInput,
   ModelProfileView,
   Persona,
-  PersonaInput
+  PersonaInput,
+  Sticker,
+  StickerImportResult
 } from '@shared/types'
 import ImageTab from './settings/ImageTab'
 import ModelsTab from './settings/ModelsTab'
@@ -39,6 +41,11 @@ export interface SettingsDialogProps {
   onDeletePersona: (id: string) => Promise<void>
   onDuplicatePersona: (id: string) => Promise<Persona>
 
+  stickers: Sticker[]
+  onImportStickers: () => Promise<StickerImportResult>
+  onRenameSticker: (id: string, name: string) => Promise<Sticker>
+  onDeleteSticker: (id: string) => Promise<void>
+
   onClose: () => void
 }
 
@@ -69,6 +76,10 @@ export default function SettingsDialog({
   onSavePersona,
   onDeletePersona,
   onDuplicatePersona,
+  stickers,
+  onImportStickers,
+  onRenameSticker,
+  onDeleteSticker,
   onClose
 }: SettingsDialogProps): JSX.Element {
   const [activeTab, setActiveTab] = useState<TabId>('models')
@@ -184,7 +195,14 @@ export default function SettingsDialog({
           />
         )}
 
-        {activeTab === 'stickers' && <StickersTab />}
+        {activeTab === 'stickers' && (
+          <StickersTab
+            stickers={stickers}
+            onImport={onImportStickers}
+            onRename={onRenameSticker}
+            onDelete={onDeleteSticker}
+          />
+        )}
       </div>
     </div>
   )

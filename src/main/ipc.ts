@@ -1,4 +1,4 @@
-import { ipcMain, type BrowserWindow } from 'electron'
+import { dialog, ipcMain, type BrowserWindow } from 'electron'
 import { randomUUID } from 'node:crypto'
 import type {
   ChatMessage,
@@ -21,11 +21,13 @@ import {
 import { BUILTIN_PERSONAS } from './personas/builtin'
 import type { ConfigStore } from './storage/config'
 import type { ConversationRepo } from './storage/conversations'
+import type { StickerService } from './stickers/service'
 
 export interface IpcDeps {
   configStore: ConfigStore
   repo: ConversationRepo
   chatService: ChatService
+  stickerService: StickerService
   getWindow: () => BrowserWindow | null
   onTurnComplete?: (conversationId: string) => void
 }
@@ -43,7 +45,8 @@ interface ActiveTask {
 }
 
 export function registerIpc(deps: IpcDeps): void {
-  const { configStore, repo, chatService, getWindow, onTurnComplete } = deps
+  const { configStore, repo, chatService, stickerService, getWindow, onTurnComplete } =
+    deps
   let activeTask: ActiveTask | null = null
 
   const send = (channel: string, payload: unknown): void => {
@@ -188,6 +191,33 @@ export function registerIpc(deps: IpcDeps): void {
     'persona:duplicate',
     (_event, { id }: { id: string }) => configStore.duplicatePersona(id)
   )
+
+  ipcMain.handle('sticker:list', () => stickerService.list())
+
+  ipcMain.handle('sticker:import', async () => {
+    const result = await dialog.showOpenDialog({
+      title: '导入表情包',
+      properties: ['openFile', 'multiSelections'],
+      filters: [
+        { name: '图片', extensions: ['png', 'jpg', 'jpeg', 'gif', 'webp'] }
+      ]
+    })
+    if (result.canceled || result.filePaths.length === 0) {
+      return { imported: [], errors: [] }
+    }
+    return stickerService.import(result.filePaths)
+  })
+
+  ipcMain.handle(
+    'sticker:rename',
+    (_event, { id, name }: { id: string; name: string }) =>
+      stickerService.rename(id, name)
+  )
+
+  ipcMain.handle('sticker:delete', async (_event, { id }: { id: string }) => {
+    await stickerService.delete(id)
+    return { ok: true }
+  })
 
   ipcMain.handle(
     'config:saveImageProfile',
