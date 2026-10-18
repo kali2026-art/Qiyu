@@ -6,8 +6,13 @@ export interface FakeModelOptions {
   delayMs?: number
 }
 
+export interface FakeChatRequest {
+  messages: { role: string; content: string }[]
+}
+
 export interface FakeModel {
   baseUrl: string
+  requests: FakeChatRequest[]
   close: () => Promise<void>
 }
 
@@ -16,6 +21,7 @@ const DEFAULT_CHUNKS = ['你好', '，我是', '假模型。']
 export async function startFakeModel(options: FakeModelOptions = {}): Promise<FakeModel> {
   const chunks = options.chunks ?? DEFAULT_CHUNKS
   const delayMs = options.delayMs ?? 20
+  const requests: FakeChatRequest[] = []
 
   const server = createServer((request, response) => {
     if (request.method === 'GET' && request.url?.endsWith('/models')) {
@@ -30,7 +36,12 @@ export async function startFakeModel(options: FakeModelOptions = {}): Promise<Fa
         raw += chunk
       })
       request.on('end', () => {
-        void raw
+        try {
+          requests.push(JSON.parse(raw) as FakeChatRequest)
+        } catch {
+          requests.push({ messages: [] })
+        }
+
         response.writeHead(200, {
           'Content-Type': 'text/event-stream',
           'Cache-Control': 'no-cache',
@@ -70,6 +81,7 @@ export async function startFakeModel(options: FakeModelOptions = {}): Promise<Fa
 
   return {
     baseUrl: `http://127.0.0.1:${port}/v1`,
+    requests,
     close: () =>
       new Promise<void>((resolve) => {
         server.closeAllConnections()

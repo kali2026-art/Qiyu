@@ -1,9 +1,12 @@
 import { expect, test } from '@playwright/test'
-import { mkdir, stat } from 'node:fs/promises'
+import { mkdir, mkdtemp, rm, stat, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { makePng, startFakeImage, type FakeImage } from './fake-image'
 import { startFakeModel, type FakeModel } from './fake-model'
 import {
   closeApp,
+  configureImageProfile,
   configureModel,
   launchApp,
   readConversations,
@@ -12,13 +15,19 @@ import {
 } from './helpers'
 
 let fake: FakeModel | null = null
+let image: FakeImage | null = null
 let launched: LaunchedApp | null = null
+let stickerDir: string | null = null
 
 test.afterEach(async () => {
   if (launched) await closeApp(launched.app, launched.dataDir)
   if (fake) await fake.close()
+  if (image) await image.close()
+  if (stickerDir) await rm(stickerDir, { recursive: true, force: true })
   launched = null
   fake = null
+  image = null
+  stickerDir = null
 })
 
 test('首次启动引导配置模型', async () => {
@@ -172,4 +181,240 @@ test('重命名与删除会话', async () => {
       { timeout: 10_000 }
     )
     .toBe(false)
+})
+
+test('生图完整流程并落盘', async () => {
+  const fakeModel = await startFakeModel({ chunks: ['收到。'], delayMs: 10 })
+  fake = fakeModel
+  const fakeImage = await startFakeImage({ delayMs: 3000 })
+  image = fakeImage
+
+  launched = await launchApp()
+  const { page, dataDir } = launched
+  await configureModel(page, fakeModel.baseUrl)
+  await configureImageProfile(page, fakeImage.baseUrl)
+
+  await page.getByLabel('新建对话').click()
+  const imageModeButton = page.getByRole('button', { name: '生图', exact: true })
+  await imageModeButton.click()
+  await expect(imageModeButton).toHaveAttribute('aria-pressed', 'true')
+
+  await page.getByLabel('消息输入').fill('一只白猫')
+  await page.getByLabel('消息输入').press('Enter')
+
+  await expect(page.getByTestId('image-skeleton')).toBeVisible()
+  await expect(page.getByRole('progressbar', { name: '生图进度' })).toBeVisible()
+
+  const trigger = page.getByRole('button', { name: '查看图片 一只白猫' })
+  await expect(trigger).toBeVisible({ timeout: 20_000 })
+  await expect(page.getByText('sdwebui · 512×512')).toBeVisible()
+
+  const picture = page.getByRole('img', { name: '一只白猫' })
+  expect(
+    await picture.evaluate((node) => (node as HTMLImageElement).naturalWidth)
+  ).toBe(512)
+
+  const conversation = await waitForConversation(
+    dataDir,
+    (item) =>
+      item.messages.some(
+        (message) =>
+          message.role === 'assistant' &&
+          message.kind === 'image' &&
+          message.status === 'done'
+      )
+  )
+
+  const assistant = conversation.messages.find((message) => message.role === 'assistant')
+  expect(assistant?.kind).toBe('image')
+
+  const attachment = assistant?.images?.[0]
+  expect(attachment).toMatchObject({ provider: 'sdwebui', width: 512, height: 512 })
+  expect(attachment?.file).toBeTruthy()
+  expect(
+    (await stat(join(dataDir, 'images', conversation.id, attachment!.file))).isFile()
+  ).toBe(true)
+})
+
+test('停止生图保留停止状态', async () => {
+  const fakeModel = await startFakeModel({ chunks: ['收到。'], delayMs: 10 })
+  fake = fakeModel
+  const fakeImage = await startFakeImage({ delayMs: 8000 })
+  image = fakeImage
+
+  launched = await launchApp()
+  const { page, dataDir } = launched
+  await configureModel(page, fakeModel.baseUrl)
+  await configureImageProfile(page, fakeImage.baseUrl)
+
+  await page.getByLabel('新建对话').click()
+  await page.getByRole('button', { name: '生图', exact: true }).click()
+  await page.getByLabel('消息输入').fill('一只白猫')
+  await page.getByLabel('消息输入').press('Enter')
+
+  const skeleton = page.getByTestId('image-skeleton')
+  await expect(skeleton).toBeVisible()
+  await skeleton.getByRole('button', { name: '停止生成' }).click()
+
+  await expect(page.getByText('已停止')).toBeVisible({ timeout: 15_000 })
+  await expect(page.getByRole('button', { name: '重试' })).toBeVisible()
+  await expect(page.getByRole('button', { name: /查看图片/ })).toHaveCount(0)
+  await expect.poll(() => fakeImage.interrupted(), { timeout: 10_000 }).toBe(true)
+
+  const conversation = await waitForConversation(
+    dataDir,
+    (item) =>
+      item.messages.some(
+        (message) =>
+          message.role === 'assistant' &&
+          message.kind === 'image' &&
+          message.status === 'aborted'
+      )
+  )
+
+  const assistant = conversation.messages.find((message) => message.role === 'assistant')
+  expect(assistant?.images).toEqual([])
+})
+
+test('/image 前缀按生图处理', async () => {
+  const fakeModel = await startFakeModel({ chunks: ['收到。'], delayMs: 10 })
+  fake = fakeModel
+  const fakeImage = await startFakeImage({ delayMs: 2000 })
+  image = fakeImage
+
+  launched = await launchApp()
+  const { page, dataDir } = launched
+  await configureModel(page, fakeModel.baseUrl)
+  await configureImageProfile(page, fakeImage.baseUrl)
+
+  await page.getByLabel('新建对话').click()
+  const chatModeButton = page.getByRole('button', { name: '对话', exact: true })
+  await expect(chatModeButton).toHaveAttribute('aria-pressed', 'true')
+
+  await page.getByLabel('消息输入').fill('/image 小雨中的街道')
+  await page.getByLabel('消息输入').press('Enter')
+
+  await expect(page.getByLabel('我的消息')).toContainText('小雨中的街道')
+  await expect(page.getByLabel('我的消息')).not.toContainText('/image')
+  await expect(
+    page.getByLabel('我的消息').getByText('生图', { exact: true })
+  ).toBeVisible()
+  await expect.poll(() => fakeImage.requests[0]?.prompt).toBe('小雨中的街道')
+
+  await expect(
+    page.getByRole('button', { name: '查看图片 小雨中的街道' })
+  ).toBeVisible({ timeout: 20_000 })
+
+  const conversation = await waitForConversation(
+    dataDir,
+    (item) =>
+      item.messages.some(
+        (message) =>
+          message.role === 'assistant' &&
+          message.kind === 'image' &&
+          message.status === 'done'
+      )
+  )
+
+  const userMessage = conversation.messages.find((message) => message.role === 'user')
+  expect(userMessage).toMatchObject({ kind: 'image', content: '小雨中的街道' })
+})
+
+test('切换人格后注入系统提示', async () => {
+  const fakeModel = await startFakeModel({ chunks: ['你好。'], delayMs: 10 })
+  fake = fakeModel
+  launched = await launchApp()
+  const { page, dataDir } = launched
+  await configureModel(page, fakeModel.baseUrl)
+  await page.getByLabel('新建对话').click()
+
+  const personaSelect = page.getByLabel('选择人格')
+  await personaSelect.selectOption({ label: '编程搭子' })
+  await expect(personaSelect).toHaveValue('builtin:coder')
+
+  await page.getByLabel('消息输入').fill('你好')
+  await page.getByLabel('消息输入').press('Enter')
+  await expect(page.getByLabel('助手消息')).toContainText('你好。')
+
+  const conversation = await waitForConversation(
+    dataDir,
+    (item) =>
+      item.personaId === 'builtin:coder' &&
+      item.messages.some(
+        (message) => message.role === 'assistant' && message.status === 'done'
+      )
+  )
+
+  expect(conversation.messages.map((message) => message.role)).not.toContain('system')
+
+  await expect.poll(() => fakeModel.requests[0]?.messages[0]?.role).toBe('system')
+  expect(fakeModel.requests[0].messages[0].content).toContain('软件工程师')
+})
+
+test('导入并发送表情包', async () => {
+  const fakeModel = await startFakeModel({ chunks: ['收到。'], delayMs: 10 })
+  fake = fakeModel
+
+  const dir = await mkdtemp(join(tmpdir(), 'ai-chat-sticker-'))
+  stickerDir = dir
+  const stickerPath = join(dir, '开心.png')
+  await writeFile(stickerPath, makePng(64, 64))
+
+  launched = await launchApp()
+  const { page, dataDir, app } = launched
+  await configureModel(page, fakeModel.baseUrl)
+
+  await app.evaluate(
+    ({ dialog }, filePath) => {
+      ;(dialog as unknown as { showOpenDialog: () => Promise<unknown> }).showOpenDialog =
+        async () => ({ canceled: false, filePaths: [filePath] })
+    },
+    stickerPath
+  )
+
+  await page.getByLabel('打开设置').click()
+  const dialog = page.getByRole('dialog', { name: '设置' })
+  await dialog.getByRole('tab', { name: '表情包' }).click()
+  await dialog.getByRole('button', { name: '导入表情包' }).click()
+
+  await expect(dialog.getByText('已导入 1 个表情包')).toBeVisible()
+  await expect(dialog.getByRole('button', { name: '删除 开心' })).toBeVisible()
+  await dialog.getByRole('button', { name: '关闭设置' }).click()
+
+  await page.getByLabel('新建对话').click()
+  await page.getByRole('button', { name: '表情与表情包' }).click()
+  await page.getByRole('tab', { name: '表情包' }).click()
+  await page.getByRole('button', { name: '发送表情包 开心' }).click()
+
+  await expect(page.getByLabel('我的消息').getByRole('img', { name: '开心' })).toBeVisible()
+
+  const conversation = await waitForConversation(
+    dataDir,
+    (item) =>
+      item.messages.some((message) => message.role === 'user' && message.kind === 'sticker')
+  )
+
+  const userMessage = conversation.messages.find((message) => message.kind === 'sticker')
+  expect(userMessage).toMatchObject({ content: '开心' })
+  expect(userMessage?.sticker).toMatchObject({ name: '开心', source: 'user' })
+})
+
+test('助手回复中的表情标记渲染为图片', async () => {
+  const fakeModel = await startFakeModel({
+    chunks: ['收到 ', '[sticker:微笑]'],
+    delayMs: 20
+  })
+  fake = fakeModel
+  launched = await launchApp()
+  const { page } = launched
+  await configureModel(page, fakeModel.baseUrl)
+
+  await page.getByLabel('新建对话').click()
+  await page.getByLabel('消息输入').fill('发个表情')
+  await page.getByLabel('消息输入').press('Enter')
+
+  const assistant = page.getByLabel('助手消息')
+  await expect(assistant).toContainText('收到')
+  await expect(assistant.getByRole('img', { name: '表情包 微笑' })).toHaveCount(1)
+  await expect(assistant).not.toContainText('[sticker:')
 })

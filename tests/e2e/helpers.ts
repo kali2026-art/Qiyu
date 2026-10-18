@@ -96,3 +96,33 @@ export async function waitForConversation(
 
   throw new Error(`等待会话超时，最后状态：${JSON.stringify(latest)}`)
 }
+
+export async function configureImageProfile(
+  page: Page,
+  baseUrl: string,
+  options: { width?: number; height?: number } = {}
+): Promise<void> {
+  const dialog = page.getByRole('dialog', { name: '设置' })
+
+  if (!(await dialog.isVisible())) {
+    await page.getByLabel('打开设置').click()
+  }
+
+  await expect(dialog).toBeVisible()
+  await dialog.getByRole('tab', { name: '生图服务' }).click()
+
+  const form = dialog.getByRole('form', { name: '生图配置表单' })
+  const width = options.width ?? 512
+  const height = options.height ?? 512
+
+  await form.getByLabel('生图配置名称').fill('本地假生图')
+  await form.getByLabel('服务类型').selectOption({ label: 'SD WebUI' })
+  await form.getByLabel('Base URL').fill(baseUrl)
+  await form.getByLabel('宽度').fill(String(width))
+  await form.getByLabel('高度').fill(String(height))
+  await form.getByRole('button', { name: '保存生图配置' }).click()
+  await expect(form.getByRole('status')).toHaveText('已保存')
+
+  await dialog.getByRole('button', { name: '关闭设置' }).click()
+  await expect(dialog).toBeHidden()
+}
