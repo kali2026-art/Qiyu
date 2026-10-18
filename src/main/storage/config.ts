@@ -5,6 +5,8 @@ import type {
   AppConfigView,
   ChatProfileSecret,
   ImageProfile,
+  ImageProfileInput,
+  ImageProfileSecret,
   ImageProfileView,
   ModelProfile,
   ModelProfileInput,
@@ -14,6 +16,7 @@ import type {
 } from '../../shared/types'
 import { KeyedQueue, atomicWriteJson, ensureDir, readJson } from './fs'
 import { BUILTIN_PERSONAS } from '../personas/builtin'
+import { validateImageProfileInput } from '../image/validate'
 import {
   copyPersonaName,
   isBuiltinPersonaId,
@@ -217,6 +220,111 @@ export class ConfigStore {
       throw new Error('配置不存在')
     }
     this.config.activeProfileId = id
+    await this.persist()
+  }
+
+  getActiveImageProfileView(): ImageProfileView | null {
+    const profile = this.config.imageProfiles.find(
+      (item) => item.id === this.config.activeImageProfileId
+    )
+    return profile ? this.toImageView(profile) : null
+  }
+
+  getImageProfileSecret(id: string): ImageProfileSecret | null {
+    const profile = this.config.imageProfiles.find((item) => item.id === id)
+    if (!profile) return null
+
+    let apiKey = ''
+    if (profile.apiKeyEnc) {
+      try {
+        apiKey = this.safeStorage.decryptString(
+          Buffer.from(profile.apiKeyEnc, 'base64')
+        )
+      } catch {
+        apiKey = ''
+      }
+    }
+
+    return {
+      provider: profile.provider,
+      baseUrl: profile.baseUrl,
+      model: profile.model,
+      apiKey,
+      width: profile.width,
+      height: profile.height,
+      steps: profile.steps,
+      sampler: profile.sampler,
+      negativePrompt: profile.negativePrompt
+    }
+  }
+
+  async saveImageProfile(input: ImageProfileInput): Promise<ImageProfileView> {
+    const clean = validateImageProfileInput(input)
+    const existing = clean.id
+      ? this.config.imageProfiles.find((item) => item.id === clean.id)
+      : undefined
+
+    if (clean.id && !existing) {
+      throw new Error('生图配置不存在')
+    }
+
+    const apiKey = (input.apiKey ?? '').trim()
+    let apiKeyEnc: string | undefined
+
+    if (apiKey) {
+      if (!this.safeStorage.isEncryptionAvailable()) {
+        throw new Error('当前系统不支持安全存储，无法保存密钥')
+      }
+      apiKeyEnc = this.safeStorage.encryptString(apiKey).toString('base64')
+    } else if (existing) {
+      apiKeyEnc = existing.apiKeyEnc
+    } else if (clean.provider === 'openai') {
+      throw new Error('请填写 API Key')
+    }
+
+    const profile: ImageProfile = {
+      id: existing?.id ?? randomUUID(),
+      name: clean.name,
+      provider: clean.provider,
+      baseUrl: clean.baseUrl,
+      model: clean.model,
+      apiKeyEnc,
+      width: clean.width,
+      height: clean.height,
+      steps: clean.steps,
+      sampler: clean.sampler,
+      negativePrompt: clean.negativePrompt
+    }
+
+    if (existing) {
+      this.config.imageProfiles[this.config.imageProfiles.indexOf(existing)] =
+        profile
+    } else {
+      this.config.imageProfiles.push(profile)
+      if (!this.config.activeImageProfileId) {
+        this.config.activeImageProfileId = profile.id
+      }
+    }
+
+    await this.persist()
+    return this.toImageView(profile)
+  }
+
+  async deleteImageProfile(id: string): Promise<void> {
+    this.config.imageProfiles = this.config.imageProfiles.filter(
+      (item) => item.id !== id
+    )
+    if (this.config.activeImageProfileId === id) {
+      this.config.activeImageProfileId = this.config.imageProfiles[0]?.id ?? null
+    }
+    await this.persist()
+  }
+
+  async setActiveImageProfile(id: string): Promise<void> {
+    if (!this.config.imageProfiles.some((item) => item.id === id)) {
+      throw new Error('生图配置不存在')
+    }
+    this.config.activeImageProfileId = id
     await this.persist()
   }
 
