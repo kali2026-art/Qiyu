@@ -1,0 +1,246 @@
+import { randomUUID } from 'node:crypto'
+import { join } from 'node:path'
+import type {
+  AppConfig,
+  AppConfigView,
+  ChatProfileSecret,
+  ImageProfile,
+  ImageProfileView,
+  ModelProfile,
+  ModelProfileInput,
+  ModelProfileView
+} from '../../shared/types'
+import { KeyedQueue, atomicWriteJson, ensureDir, readJson } from './fs'
+
+export interface SafeStorageLike {
+  isEncryptionAvailable(): boolean
+  encryptString(plainText: string): Buffer
+  decryptString(encrypted: Buffer): string
+}
+
+export function maskApiKey(plain: string): string {
+  if (plain.length <= 8) return '****'
+  return `${plain.slice(0, 3)}****${plain.slice(-4)}`
+}
+
+function clamp(value: number, min: number, max: number): number {
+  if (!Number.isFinite(value)) return min
+  return Math.min(max, Math.max(min, value))
+}
+
+function defaultConfig(): AppConfig {
+  return {
+    version: 1,
+    profiles: [],
+    activeProfileId: null,
+    imageProfiles: [],
+    activeImageProfileId: null,
+    personas: [],
+    stickers: [],
+    sidebarCollapsed: false
+  }
+}
+
+function normalizeConfig(raw: unknown): AppConfig {
+  const base = defaultConfig()
+  if (!raw || typeof raw !== 'object') return base
+  const data = raw as Partial<AppConfig>
+  const profiles = Array.isArray(data.profiles)
+    ? (data.profiles as ModelProfile[]).filter(
+        (profile) =>
+          !!profile &&
+          typeof profile.id === 'string' &&
+          typeof profile.apiKeyEnc === 'string'
+      )
+    : []
+  const imageProfiles = Array.isArray(data.imageProfiles)
+    ? (data.imageProfiles as ImageProfile[])
+    : []
+  const activeProfileId = profiles.some(
+    (profile) => profile.id === data.activeProfileId
+  )
+    ? (data.activeProfileId as string)
+    : profiles[0]?.id ?? null
+  const activeImageProfileId = imageProfiles.some(
+    (profile) => profile.id === data.activeImageProfileId
+  )
+    ? (data.activeImageProfileId as string)
+    : imageProfiles[0]?.id ?? null
+
+  return {
+    version: 1,
+    profiles,
+    activeProfileId,
+    imageProfiles,
+    activeImageProfileId,
+    personas: Array.isArray(data.personas) ? data.personas : [],
+    stickers: Array.isArray(data.stickers) ? data.stickers : [],
+    sidebarCollapsed: data.sidebarCollapsed === true
+  }
+}
+
+export class ConfigStore {
+  private config: AppConfig = defaultConfig()
+  private readonly file: string
+  private readonly queue = new KeyedQueue()
+
+  constructor(
+    private readonly dataDir: string,
+    private readonly safeStorage: SafeStorageLike
+  ) {
+    this.file = join(dataDir, 'config.json')
+  }
+
+  async load(): Promise<void> {
+    await ensureDir(this.dataDir)
+    let raw: unknown = null
+    try {
+      raw = await readJson<unknown>(this.file)
+    } catch {
+      const { rename } = await import('node:fs/promises')
+      await rename(this.file, `${this.file}.broken-${Date.now()}`).catch(
+        () => undefined
+      )
+      raw = null
+    }
+    this.config = raw === null ? defaultConfig() : normalizeConfig(raw)
+    await this.persist()
+  }
+
+  getConfig(): AppConfig {
+    return this.config
+  }
+
+  getView(): AppConfigView {
+    return {
+      ...this.config,
+      profiles: this.config.profiles.map((profile) => this.toView(profile)),
+      imageProfiles: this.config.imageProfiles.map((profile) =>
+        this.toImageView(profile)
+      )
+    }
+  }
+
+  getActiveProfileView(): ModelProfileView | null {
+    const profile = this.config.profiles.find(
+      (item) => item.id === this.config.activeProfileId
+    )
+    return profile ? this.toView(profile) : null
+  }
+
+  getProfileSecret(id: string): ChatProfileSecret | null {
+    const profile = this.config.profiles.find((item) => item.id === id)
+    if (!profile) return null
+    try {
+      return {
+        baseUrl: profile.baseUrl,
+        model: profile.model,
+        apiKey: this.safeStorage.decryptString(
+          Buffer.from(profile.apiKeyEnc, 'base64')
+        ),
+        temperature: profile.temperature,
+        maxTokens: profile.maxTokens
+      }
+    } catch {
+      return null
+    }
+  }
+
+  async saveProfile(input: ModelProfileInput): Promise<ModelProfileView> {
+    const name = input.name.trim()
+    const baseUrl = input.baseUrl.trim().replace(/\/+$/, '')
+    const model = input.model.trim()
+    if (!name) throw new Error('请填写配置名称')
+    if (!baseUrl) throw new Error('请填写 Base URL')
+    if (!model) throw new Error('请填写模型 ID')
+
+    const existing = input.id
+      ? this.config.profiles.find((item) => item.id === input.id)
+      : undefined
+    const apiKey = (input.apiKey ?? '').trim()
+    let apiKeyEnc: string
+    if (apiKey) {
+      if (!this.safeStorage.isEncryptionAvailable()) {
+        throw new Error('当前系统不支持安全存储，无法保存密钥')
+      }
+      apiKeyEnc = this.safeStorage.encryptString(apiKey).toString('base64')
+    } else if (existing) {
+      apiKeyEnc = existing.apiKeyEnc
+    } else {
+      throw new Error('请填写 API Key')
+    }
+
+    const profile: ModelProfile = {
+      id: existing?.id ?? randomUUID(),
+      name,
+      baseUrl,
+      model,
+      apiKeyEnc,
+      temperature: clamp(input.temperature, 0, 2),
+      maxTokens:
+        input.maxTokens && input.maxTokens > 0
+          ? Math.floor(input.maxTokens)
+          : undefined
+    }
+
+    if (existing) {
+      const index = this.config.profiles.indexOf(existing)
+      this.config.profiles[index] = profile
+    } else {
+      this.config.profiles.push(profile)
+      if (!this.config.activeProfileId) this.config.activeProfileId = profile.id
+    }
+    await this.persist()
+    return this.toView(profile)
+  }
+
+  async deleteProfile(id: string): Promise<void> {
+    this.config.profiles = this.config.profiles.filter(
+      (item) => item.id !== id
+    )
+    if (this.config.activeProfileId === id) {
+      this.config.activeProfileId = this.config.profiles[0]?.id ?? null
+    }
+    await this.persist()
+  }
+
+  async setActiveProfile(id: string): Promise<void> {
+    if (!this.config.profiles.some((item) => item.id === id)) {
+      throw new Error('配置不存在')
+    }
+    this.config.activeProfileId = id
+    await this.persist()
+  }
+
+  async setSidebarCollapsed(collapsed: boolean): Promise<void> {
+    this.config.sidebarCollapsed = collapsed
+    await this.persist()
+  }
+
+  private toView(profile: ModelProfile): ModelProfileView {
+    const { apiKeyEnc, ...rest } = profile
+    return { ...rest, apiKeyMasked: this.mask(apiKeyEnc) }
+  }
+
+  private toImageView(profile: ImageProfile): ImageProfileView {
+    const { apiKeyEnc, ...rest } = profile
+    return { ...rest, apiKeyMasked: this.mask(apiKeyEnc) }
+  }
+
+  private mask(encrypted?: string): string {
+    if (!encrypted) return ''
+    try {
+      return maskApiKey(
+        this.safeStorage.decryptString(Buffer.from(encrypted, 'base64'))
+      )
+    } catch {
+      return '****'
+    }
+  }
+
+  private async persist(): Promise<void> {
+    await this.queue.run('config', () =>
+      atomicWriteJson(this.file, this.config)
+    )
+  }
+}
