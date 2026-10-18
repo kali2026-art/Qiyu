@@ -3,6 +3,7 @@ import ChatHeader from './components/ChatHeader'
 import Composer from './components/Composer'
 import EmptyState from './components/EmptyState'
 import MessageList from './components/MessageList'
+import SettingsDialog from './components/SettingsDialog'
 import Sidebar from './components/Sidebar'
 import { useChatStore } from './stores/chatStore'
 
@@ -68,25 +69,15 @@ export default function App(): JSX.Element {
       </div>
 
       {store.settingsOpen && (
-        <div
-          role="dialog"
-          aria-label="设置"
-          className="fixed inset-0 z-20 flex items-center justify-center bg-black/20"
-        >
-          <div className="w-[520px] rounded-lg border border-line bg-elevated p-6 shadow-lg">
-            <h2 className="serif text-lg">设置</h2>
-            <p className="mt-2 text-sm text-ink-secondary">设置面板加载中…</p>
-            <div className="mt-6 flex justify-end">
-              <button
-                type="button"
-                onClick={store.closeSettings}
-                className="rounded-md border border-line-strong px-3 py-1.5 text-sm"
-              >
-                关闭
-              </button>
-            </div>
-          </div>
-        </div>
+        <SettingsDialog
+          profiles={profiles}
+          activeProfileId={store.activeProfile?.id ?? null}
+          onSave={store.saveProfile}
+          onDelete={store.deleteProfile}
+          onSetDefault={store.setDefaultProfile}
+          onTestConnection={store.testConnection}
+          onClose={store.closeSettings}
+        />
       )}
     </div>
   )

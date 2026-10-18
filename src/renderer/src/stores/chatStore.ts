@@ -4,6 +4,7 @@ import type {
   ChatMessage,
   Conversation,
   ConversationSummary,
+  ModelProfileInput,
   ModelProfileView,
   Persona
 } from '@shared/types'
@@ -35,6 +36,12 @@ export interface ChatState {
   deleteConversation: (id: string) => Promise<void>
   toggleSidebar: () => Promise<void>
   setProfile: (profileId: string) => Promise<void>
+  saveProfile: (input: ModelProfileInput) => Promise<ModelProfileView>
+  deleteProfile: (id: string) => Promise<void>
+  setDefaultProfile: (id: string) => Promise<void>
+  testConnection: (
+    input: ModelProfileInput
+  ) => Promise<{ ok: boolean; message: string }>
   setDraft: (draft: string) => void
   openSettings: () => void
   closeSettings: () => void
@@ -275,6 +282,24 @@ export const useChatStore = create<ChatState>((set, get) => ({
       )
     }))
   },
+
+  saveProfile: async (input) => {
+    const profile = await window.api.saveProfile(input)
+    await get().reloadConfig()
+    return profile
+  },
+
+  deleteProfile: async (id) => {
+    await window.api.deleteProfile(id)
+    await get().reloadConfig()
+  },
+
+  setDefaultProfile: async (id) => {
+    await window.api.setActiveProfile(id)
+    await get().reloadConfig()
+  },
+
+  testConnection: (input) => window.api.testConnection(input),
 
   setDraft: (draft) => set({ draft }),
   openSettings: () => set({ settingsOpen: true }),
