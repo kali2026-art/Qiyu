@@ -20,6 +20,19 @@ interface StreamState {
   content: string
 }
 
+export type ComposerMode = 'chat' | 'image'
+
+export interface ImageProgressState {
+  messageId: string
+  progress: number
+  phase: string
+}
+
+export interface GenerateImageOptions {
+  userMessageId?: string
+  truncateAt?: number
+}
+
 export interface ChatState {
   initialized: boolean
   config: AppConfigView | null
@@ -30,9 +43,11 @@ export interface ChatState {
   conversations: ConversationSummary[]
   current: Conversation | null
   streams: Record<string, StreamState>
+  imageProgress: Record<string, ImageProgressState>
   sidebarCollapsed: boolean
   settingsOpen: boolean
   draft: string
+  imageMode: ComposerMode
   error: string | null
   init: () => Promise<void>
   reloadConfig: () => Promise<void>
@@ -72,6 +87,9 @@ export interface ChatState {
   sendMessage: (content: string) => Promise<void>
   sendSticker: (sticker: Sticker) => Promise<void>
   stopGenerating: () => Promise<void>
+  setImageMode: (mode: ComposerMode) => void
+  generateImage: (prompt: string, options?: GenerateImageOptions) => Promise<void>
+  abortImage: () => Promise<void>
   regenerate: (assistantMessageId: string) => Promise<void>
   editAndResend: (userMessageId: string, content: string) => Promise<void>
 }
@@ -96,6 +114,13 @@ function patchMessage(
   }
 }
 
+function isBusy(state: ChatState): boolean {
+  return (
+    Object.keys(state.streams).length > 0 ||
+    Object.keys(state.imageProgress).length > 0
+  )
+}
+
 export const useChatStore = create<ChatState>((set, get) => ({
   initialized: false,
   config: null,
@@ -106,9 +131,11 @@ export const useChatStore = create<ChatState>((set, get) => ({
   conversations: [],
   current: null,
   streams: {},
+  imageProgress: {},
   sidebarCollapsed: false,
   settingsOpen: false,
   draft: '',
+  imageMode: 'chat',
   error: null,
 
   init: async () => {
@@ -175,6 +202,57 @@ export const useChatStore = create<ChatState>((set, get) => ({
               ? patchMessage(state.current, messageId, (item) => ({
                   ...item,
                   content,
+                  status: aborted ? 'aborted' : 'error',
+                  error: aborted ? undefined : { code, message }
+                }))
+              : state.current
+        }
+      })
+    })
+
+    window.api.onImageProgress(({ conversationId, messageId, progress, phase }) => {
+      set((state) => ({
+        imageProgress: {
+          ...state.imageProgress,
+          [conversationId]: { messageId, progress, phase }
+        }
+      }))
+    })
+
+    window.api.onImageDone(({ conversationId, messageId, image }) => {
+      set((state) => {
+        const imageProgress = { ...state.imageProgress }
+        delete imageProgress[conversationId]
+
+        return {
+          imageProgress,
+          current:
+            state.current?.id === conversationId
+              ? patchMessage(state.current, messageId, (message) => ({
+                  ...message,
+                  images: [image],
+                  status: 'done',
+                  error: undefined
+                }))
+              : state.current
+        }
+      })
+      void get().reloadConversations()
+    })
+
+    window.api.onImageError(({ conversationId, messageId, code, message }) => {
+      const aborted = code === 'aborted'
+
+      set((state) => {
+        const imageProgress = { ...state.imageProgress }
+        delete imageProgress[conversationId]
+
+        return {
+          imageProgress,
+          current:
+            state.current?.id === conversationId
+              ? patchMessage(state.current, messageId, (item) => ({
+                  ...item,
                   status: aborted ? 'aborted' : 'error',
                   error: aborted ? undefined : { code, message }
                 }))
@@ -275,11 +353,14 @@ export const useChatStore = create<ChatState>((set, get) => ({
 
     set((state) => {
       const streams = { ...state.streams }
+      const imageProgress = { ...state.imageProgress }
       delete streams[id]
+      delete imageProgress[id]
 
       return {
         conversations: state.conversations.filter((item) => item.id !== id),
         streams,
+        imageProgress,
         current: state.current?.id === id ? null : state.current
       }
     })
@@ -409,9 +490,19 @@ export const useChatStore = create<ChatState>((set, get) => ({
 
   sendMessage: async (content) => {
     const text = content.trim()
-    const state = get()
-
     if (!text) return
+
+    if (text.startsWith('/image ')) {
+      await get().generateImage(text.slice('/image '.length))
+      return
+    }
+
+    if (get().imageMode === 'image') {
+      await get().generateImage(text)
+      return
+    }
+
+    const state = get()
     if (!state.activeProfile) {
       set({ settingsOpen: true })
       return
@@ -422,7 +513,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
       await get().createConversation()
       current = get().current
     }
-    if (!current || get().streams[current.id]) return
+    if (!current || isBusy(get())) return
 
     set({ draft: '' })
 
@@ -454,7 +545,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
       await get().createConversation()
       current = get().current
     }
-    if (!current || get().streams[current.id]) return
+    if (!current || isBusy(get())) return
 
     await runTurn({
       conversation: current,
@@ -475,14 +566,15 @@ export const useChatStore = create<ChatState>((set, get) => ({
   },
 
   regenerate: async (assistantMessageId) => {
-    const { current, activeProfile, streams } = get()
-    if (!current || !activeProfile || streams[current.id]) return
+    const { current } = get()
+    if (!current) return
 
     const assistantIndex = current.messages.findIndex(
       (message) => message.id === assistantMessageId
     )
     if (assistantIndex === -1) return
 
+    const assistantMessage = current.messages[assistantIndex]
     let userIndex = -1
     for (let index = assistantIndex - 1; index >= 0; index -= 1) {
       if (current.messages[index].role === 'user') {
@@ -494,6 +586,16 @@ export const useChatStore = create<ChatState>((set, get) => ({
 
     const userMessage = current.messages[userIndex]
 
+    if (assistantMessage.kind === 'image' || userMessage.kind === 'image') {
+      await get().generateImage(userMessage.content, {
+        userMessageId: userMessage.id,
+        truncateAt: userIndex
+      })
+      return
+    }
+
+    if (!get().activeProfile || isBusy(get())) return
+
     await runTurn({
       conversation: current,
       userMessage,
@@ -504,23 +606,30 @@ export const useChatStore = create<ChatState>((set, get) => ({
 
   editAndResend: async (userMessageId, content) => {
     const text = content.trim()
-    const { current, activeProfile, streams } = get()
-
+    const { current } = get()
     if (!text || !current) return
-    if (!activeProfile) {
-      set({ settingsOpen: true })
-      return
-    }
-    if (streams[current.id]) return
 
     const userIndex = current.messages.findIndex(
       (message) => message.id === userMessageId
     )
     if (userIndex === -1) return
 
+    const userMessage = current.messages[userIndex]
+
+    if (userMessage.kind === 'image') {
+      await get().generateImage(text, { userMessageId, truncateAt: userIndex })
+      return
+    }
+
+    if (!get().activeProfile) {
+      set({ settingsOpen: true })
+      return
+    }
+    if (isBusy(get())) return
+
     await runTurn({
       conversation: current,
-      userMessage: current.messages[userIndex],
+      userMessage,
       content: text,
       truncateAt: userIndex
     })
@@ -528,8 +637,123 @@ export const useChatStore = create<ChatState>((set, get) => ({
 
   stopGenerating: async () => {
     const current = get().current
-    if (!current || !get().streams[current.id]) return
+    if (!current) return
+
+    if (get().imageProgress[current.id]) {
+      await get().abortImage()
+      return
+    }
+
+    if (!get().streams[current.id]) return
     await window.api.abortChat(current.id)
+  },
+
+  setImageMode: (imageMode) => set({ imageMode }),
+
+  generateImage: async (prompt, options) => {
+    const text = prompt.trim()
+    if (!text) return
+
+    if (!get().activeImageProfile) {
+      set({ settingsOpen: true })
+      return
+    }
+    if (isBusy(get())) return
+
+    let current = get().current
+    if (!current) {
+      await get().createConversation()
+      current = get().current
+    }
+    if (!current || isBusy(get())) return
+
+    const conversationId = current.id
+    const userMessageId = options?.userMessageId ?? newId()
+    const assistantMessageId = newId()
+    const truncateAt = options?.truncateAt ?? current.messages.length
+    const existing = current.messages.find((message) => message.id === userMessageId)
+    const createdAt = existing?.createdAt ?? Date.now()
+
+    set((state) => {
+      if (state.current?.id !== conversationId) return {}
+
+      return {
+        draft: '',
+        error: null,
+        imageProgress: {
+          ...state.imageProgress,
+          [conversationId]: {
+            messageId: assistantMessageId,
+            progress: 0,
+            phase: '准备中'
+          }
+        },
+        current: {
+          ...state.current,
+          title:
+            state.current.title === '新对话' ? text.slice(0, 30) : state.current.title,
+          messages: [
+            ...state.current.messages.slice(0, truncateAt),
+            {
+              id: userMessageId,
+              role: 'user',
+              kind: 'image',
+              content: text,
+              personaId: state.current.personaId,
+              status: 'done',
+              createdAt
+            },
+            {
+              id: assistantMessageId,
+              role: 'assistant',
+              kind: 'image',
+              content: '',
+              images: [],
+              personaId: state.current.personaId,
+              status: 'streaming',
+              createdAt: Date.now()
+            }
+          ]
+        }
+      }
+    })
+
+    try {
+      await window.api.generateImage({
+        conversationId,
+        userMessageId,
+        assistantMessageId,
+        prompt: text
+      })
+      await get().reloadConversations()
+    } catch (error) {
+      const message = errorText(error)
+
+      set((state) => {
+        const imageProgress = { ...state.imageProgress }
+        delete imageProgress[conversationId]
+
+        return {
+          imageProgress,
+          error: message,
+          current:
+            state.current?.id === conversationId
+              ? patchMessage(state.current, assistantMessageId, (item) => ({
+                  ...item,
+                  status: 'error',
+                  error: { code: 'server', message }
+                }))
+              : state.current
+        }
+      })
+    }
+  },
+
+  abortImage: async () => {
+    const current = get().current
+    if (!current || !get().imageProgress[current.id]) return
+
+    await window.api.abortImage(current.id)
   }
 }))
 

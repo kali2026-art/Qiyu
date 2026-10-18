@@ -17,6 +17,17 @@ export default function App(): JSX.Element {
   const current = store.current
   const profiles = store.config?.profiles ?? []
 
+  const busy =
+    Object.keys(store.streams).length > 0 ||
+    Object.keys(store.imageProgress).length > 0
+  const streaming = Boolean(
+    current && (store.streams[current.id] || store.imageProgress[current.id])
+  )
+  const canSend =
+    store.imageMode === 'image'
+      ? Boolean(store.activeImageProfile)
+      : Boolean(store.activeProfile)
+
   return (
     <div className="flex h-screen overflow-hidden bg-bg text-ink">
       <Sidebar
@@ -63,13 +74,18 @@ export default function App(): JSX.Element {
 
         <Composer
           value={store.draft}
-          disabled={!store.activeProfile}
-          streaming={Boolean(current && store.streams[current.id])}
+          disabled={!canSend}
+          busy={busy}
+          streaming={streaming}
+          mode={store.imageMode}
+          imageProfileName={store.activeImageProfile?.name ?? null}
           stickers={store.stickers}
           onChange={store.setDraft}
           onSend={() => void store.sendMessage(store.draft)}
           onStop={() => void store.stopGenerating()}
           onSendSticker={(sticker) => void store.sendSticker(sticker)}
+          onModeChange={store.setImageMode}
+          onOpenSettings={store.openSettings}
         />
       </div>
 

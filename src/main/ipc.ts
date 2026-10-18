@@ -1,5 +1,6 @@
-import { dialog, ipcMain, type BrowserWindow } from 'electron'
+import { dialog, ipcMain, shell, type BrowserWindow } from 'electron'
 import { randomUUID } from 'node:crypto'
+import { resolve, sep } from 'node:path'
 import type {
   ChatMessage,
   ChatProfileSecret,
@@ -402,6 +403,21 @@ export function registerIpc(deps: IpcDeps): void {
     'image:abort',
     (_event, { conversationId }: { conversationId: string }) =>
       imageService.abort(conversationId)
+  )
+
+  ipcMain.handle(
+    'image:reveal',
+    async (_event, { conversationId, file }: { conversationId: string; file: string }) => {
+      const root = resolve(deps.imagesRoot)
+      const target = resolve(root, conversationId, file)
+
+      if (!target.startsWith(`${root}${sep}`)) {
+        throw new AppError('not_found', '图片不存在')
+      }
+
+      shell.showItemInFolder(target)
+      return { ok: true }
+    }
   )
 }
 

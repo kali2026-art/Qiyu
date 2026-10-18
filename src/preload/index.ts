@@ -57,7 +57,9 @@ const api: AppApi = {
     ipcRenderer.invoke('image:abort', { conversationId }),
   onImageProgress: (callback) => subscribe('image:progress', callback),
   onImageDone: (callback) => subscribe('image:done', callback),
-  onImageError: (callback) => subscribe('image:error', callback)
+  onImageError: (callback) => subscribe('image:error', callback),
+  revealImage: (conversationId: string, file: string) =>
+    ipcRenderer.invoke('image:reveal', { conversationId, file })
 }
 
 contextBridge.exposeInMainWorld('api', api)

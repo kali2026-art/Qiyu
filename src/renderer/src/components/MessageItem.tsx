@@ -22,21 +22,38 @@ export default function MessageItem({
   onRegenerate,
   onEditAndResend
 }: MessageItemProps): JSX.Element {
-  const [copied, setCopied] = useState(false)
+  const [copied, setCopied] = useState<'message' | 'prompt' | null>(null)
   const [editing, setEditing] = useState(false)
   const [draft, setDraft] = useState(message.content)
   const [preview, setPreview] = useState<{ src: string; alt: string } | null>(null)
+  const [revealError, setRevealError] = useState<string | null>(null)
   const triggerRef = useRef<HTMLButtonElement | null>(null)
   const stickers = useChatStore((state) => state.stickers)
   const conversationId = useChatStore((state) => state.current?.id ?? '')
+  const activeImageProfile = useChatStore((state) => state.activeImageProfile)
+  const imageProgress = useChatStore((state) =>
+    state.current ? state.imageProgress[state.current.id] : undefined
+  )
+  const abortImage = useChatStore((state) => state.abortImage)
 
-  async function copy(): Promise<void> {
+  const progress = imageProgress?.messageId === message.id ? imageProgress : null
+
+  async function copyText(value: string, kind: 'message' | 'prompt'): Promise<void> {
     try {
-      await navigator.clipboard.writeText(message.content)
-      setCopied(true)
-      window.setTimeout(() => setCopied(false), 1500)
+      await navigator.clipboard.writeText(value)
+      setCopied(kind)
+      window.setTimeout(() => setCopied(null), 1500)
     } catch {
-      setCopied(false)
+      setCopied(null)
+    }
+  }
+
+  async function revealImageFile(file: string): Promise<void> {
+    try {
+      setRevealError(null)
+      await window.api.revealImage(conversationId, file)
+    } catch {
+      setRevealError('打开文件夹失败')
     }
   }
 
@@ -82,6 +99,12 @@ export default function MessageItem({
     return (
       <article data-role="user" aria-label="我的消息" className="group flex justify-end">
         <div className="flex max-w-[80%] flex-col items-end gap-1">
+          {message.kind === 'image' && (
+            <span className="rounded bg-accent-soft px-1.5 py-0.5 text-[11px] text-ink-secondary">
+              生图
+            </span>
+          )}
+
           {editing ? (
             <div className="w-[420px] max-w-full rounded-lg border border-line-strong bg-elevated p-2">
               <textarea
@@ -119,11 +142,11 @@ export default function MessageItem({
             <div className="flex gap-1 text-xs text-ink-tertiary opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100">
               <button
                 type="button"
-                onClick={() => void copy()}
+                onClick={() => void copyText(message.content, 'message')}
                 aria-label="复制消息"
                 className={ACTION_CLASS}
               >
-                {copied ? '已复制' : '复制'}
+                {copied === 'message' ? '已复制' : '复制'}
               </button>
               <button
                 type="button"
@@ -136,6 +159,154 @@ export default function MessageItem({
             </div>
           )}
         </div>
+      </article>
+    )
+  }
+
+  if (message.kind === 'image') {
+    const image = message.images?.[0]
+
+    if (message.status === 'streaming') {
+      const width = image?.width ?? activeImageProfile?.width
+      const height = image?.height ?? activeImageProfile?.height
+      const aspectRatio = width && height ? `${width} / ${height}` : '1 / 1'
+      const percent = progress && progress.progress > 0 ? Math.round(progress.progress) : 0
+
+      return (
+        <article data-role="assistant" aria-label="助手消息" className="group serif text-sm leading-7">
+          <div
+            data-testid="image-skeleton"
+            role="status"
+            aria-label="图片生成中"
+            style={{ aspectRatio }}
+            className="flex w-full max-w-[512px] animate-pulse flex-col justify-end rounded-lg border border-line bg-accent-soft/50 p-3"
+          >
+            <span className="text-xs text-ink-secondary">
+              生成中…{percent > 0 ? ` ${percent}%` : ''}
+            </span>
+
+            {percent > 0 ? (
+              <div
+                role="progressbar"
+                aria-label="生图进度"
+                aria-valuemin={0}
+                aria-valuemax={100}
+                aria-valuenow={percent}
+                className="mt-2 h-1 w-full overflow-hidden rounded-full bg-line"
+              >
+                <div className="h-full rounded-full bg-accent" style={{ width: `${percent}%` }} />
+              </div>
+            ) : (
+              <div
+                data-testid="image-progress-indeterminate"
+                className="mt-2 h-1 w-1/3 rounded-full bg-accent/60"
+              />
+            )}
+
+            <button
+              type="button"
+              onClick={() => void abortImage()}
+              aria-label="停止生成"
+              className="mt-3 self-start rounded-md border border-line-strong px-3 py-1 text-xs text-ink-secondary hover:text-ink"
+            >
+              停止
+            </button>
+          </div>
+        </article>
+      )
+    }
+
+    if (message.status === 'done' && image) {
+      return (
+        <article data-role="assistant" aria-label="助手消息" className="group serif text-sm leading-7">
+          <button
+            type="button"
+            aria-label={`查看图片 ${image.prompt || image.file}`}
+            onClick={(event) => openPreview(event, image)}
+            className="mb-2 block max-w-full"
+          >
+            <img
+              src={imageUrl(conversationId, image)}
+              alt={image.prompt || '生成的图片'}
+              className="max-h-[512px] max-w-[512px] rounded-lg border border-line"
+            />
+          </button>
+
+          <p className="text-xs text-ink-tertiary">
+            {[image.provider, image.model, `${image.width}×${image.height}`]
+              .filter(Boolean)
+              .join(' · ')}
+          </p>
+
+          {revealError && (
+            <p role="alert" className="mt-1 text-xs text-danger">
+              {revealError}
+            </p>
+          )}
+
+          <div className="mt-1 flex gap-1 text-xs text-ink-tertiary opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100">
+            <button
+              type="button"
+              onClick={() => onRegenerate(message.id)}
+              aria-label="重新生成"
+              className={ACTION_CLASS}
+            >
+              重新生成
+            </button>
+            <button
+              type="button"
+              onClick={() => void copyText(image.prompt, 'prompt')}
+              aria-label="复制提示词"
+              className={ACTION_CLASS}
+            >
+              {copied === 'prompt' ? '已复制' : '复制提示词'}
+            </button>
+            <button
+              type="button"
+              onClick={() => void revealImageFile(image.file)}
+              aria-label="打开所在文件夹"
+              className={ACTION_CLASS}
+            >
+              打开所在文件夹
+            </button>
+          </div>
+
+          {preview && (
+            <ImageLightbox src={preview.src} alt={preview.alt} onClose={closePreview} />
+          )}
+        </article>
+      )
+    }
+
+    if (message.status === 'aborted') {
+      return (
+        <article data-role="assistant" aria-label="助手消息" className="serif text-sm leading-7">
+          <p className="text-xs text-ink-tertiary">已停止</p>
+          <button
+            type="button"
+            onClick={() => onRegenerate(message.id)}
+            aria-label="重试"
+            className={ACTION_CLASS}
+          >
+            重试
+          </button>
+        </article>
+      )
+    }
+
+    return (
+      <article data-role="assistant" aria-label="助手消息" className="serif text-sm leading-7">
+        <p role="alert" className="text-xs text-danger">
+          {message.error?.message ?? '生图失败'}
+        </p>
+        <button
+          type="button"
+          onClick={() => onRegenerate(message.id)}
+          aria-label="重试"
+          className={ACTION_CLASS}
+        >
+          重试
+        </button>
       </article>
     )
   }
@@ -192,11 +363,11 @@ export default function MessageItem({
           {message.content && (
             <button
               type="button"
-              onClick={() => void copy()}
+              onClick={() => void copyText(message.content, 'message')}
               aria-label="复制消息"
               className={ACTION_CLASS}
             >
-              {copied ? '已复制' : '复制'}
+              {copied === 'message' ? '已复制' : '复制'}
             </button>
           )}
           <button

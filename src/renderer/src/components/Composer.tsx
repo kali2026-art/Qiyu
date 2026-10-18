@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import type { Sticker } from '@shared/types'
+import type { ComposerMode } from '@renderer/stores/chatStore'
 import EmojiPicker from './EmojiPicker'
 
 export interface ComposerProps {
@@ -7,10 +8,15 @@ export interface ComposerProps {
   disabled: boolean
   streaming: boolean
   stickers: Sticker[]
+  busy?: boolean
+  mode?: ComposerMode
+  imageProfileName?: string | null
   onChange: (value: string) => void
   onSend: () => void
   onStop: () => void
   onSendSticker: (sticker: Sticker) => void
+  onModeChange?: (mode: ComposerMode) => void
+  onOpenSettings?: () => void
 }
 
 const LINE_HEIGHT = 28
@@ -22,10 +28,15 @@ export default function Composer({
   disabled,
   streaming,
   stickers,
+  busy = false,
+  mode = 'chat',
+  imageProfileName = null,
   onChange,
   onSend,
   onStop,
-  onSendSticker
+  onSendSticker,
+  onModeChange,
+  onOpenSettings
 }: ComposerProps): JSX.Element {
   const textareaRef = useRef<HTMLTextAreaElement>(null)
   const emojiButtonRef = useRef<HTMLButtonElement>(null)
@@ -47,7 +58,7 @@ export default function Composer({
     if (event.nativeEvent.isComposing || event.keyCode === 229) return
 
     event.preventDefault()
-    if (disabled || streaming || !value.trim()) return
+    if (disabled || busy || streaming || !value.trim()) return
     onSend()
   }
 
@@ -75,13 +86,58 @@ export default function Composer({
     onSendSticker(sticker)
   }
 
+  const placeholder =
+    mode === 'image'
+      ? disabled
+        ? '先添加生图配置'
+        : '描述画面，Enter 生成，Shift+Enter 换行'
+      : disabled
+        ? '先添加模型配置'
+        : '输入消息，Enter 发送，Shift+Enter 换行'
+
   return (
     <div className="border-t border-line px-6 py-3">
       <div className="relative mx-auto max-w-[760px]">
+        {onModeChange && (
+          <div role="group" aria-label="输入模式" className="mb-2 flex items-center gap-2">
+            <button
+              type="button"
+              aria-pressed={mode === 'chat'}
+              onClick={() => onModeChange('chat')}
+              className={`rounded-md px-2 py-1 text-xs ${
+                mode === 'chat' ? 'bg-accent-soft text-ink' : 'text-ink-secondary'
+              }`}
+            >
+              对话
+            </button>
+            <button
+              type="button"
+              aria-pressed={mode === 'image'}
+              onClick={() => onModeChange('image')}
+              className={`rounded-md px-2 py-1 text-xs ${
+                mode === 'image' ? 'bg-accent-soft text-ink' : 'text-ink-secondary'
+              }`}
+            >
+              生图
+            </button>
+            {mode === 'image' && (
+              <button
+                type="button"
+                aria-label="生图配置"
+                onClick={() => onOpenSettings?.()}
+                className="ml-auto rounded-md border border-line px-2 py-0.5 text-xs text-ink-secondary hover:text-ink"
+              >
+                生图服务：{imageProfileName ?? '未配置'}
+              </button>
+            )}
+          </div>
+        )}
+
         {pickerOpen && (
           <div className="absolute bottom-full left-0 mb-2 z-20">
             <EmojiPicker
               stickers={stickers}
+              hideStickers={mode === 'image'}
               onPickEmoji={insertEmoji}
               onSendSticker={sendSticker}
               onClose={closePicker}
@@ -109,9 +165,7 @@ export default function Composer({
             disabled={disabled}
             onChange={(event) => onChange(event.target.value)}
             onKeyDown={handleKeyDown}
-            placeholder={
-              disabled ? '先添加模型配置' : '输入消息，Enter 发送，Shift+Enter 换行'
-            }
+            placeholder={placeholder}
             className="max-h-[168px] flex-1 resize-none bg-transparent text-sm leading-7 outline-none placeholder:text-ink-tertiary disabled:cursor-not-allowed"
           />
 
@@ -128,7 +182,8 @@ export default function Composer({
             <button
               type="button"
               onClick={onSend}
-              disabled={disabled || !value.trim()}
+              disabled={disabled || busy || !value.trim()}
+              title={busy ? '请先停止当前生成' : undefined}
               aria-label="发送"
               className="shrink-0 rounded-md bg-accent px-3 py-1 text-xs text-white disabled:cursor-not-allowed disabled:opacity-40"
             >

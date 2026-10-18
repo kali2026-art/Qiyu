@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState, type KeyboardEvent } from 'react'
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import type { Sticker } from '@shared/types'
 import {
   EMOJI_GROUPS,
@@ -10,6 +10,7 @@ import StickerPanel from './StickerPanel'
 
 export interface EmojiPickerProps {
   stickers: Sticker[]
+  hideStickers?: boolean
   onPickEmoji: (char: string) => void
   onSendSticker: (sticker: Sticker) => void
   onClose: () => void
@@ -24,6 +25,7 @@ interface Section {
 
 export default function EmojiPicker({
   stickers,
+  hideStickers = false,
   onPickEmoji,
   onSendSticker,
   onClose
@@ -31,6 +33,12 @@ export default function EmojiPicker({
   const [tab, setTab] = useState<'emoji' | 'sticker'>('emoji')
   const [recent, setRecent] = useState<string[]>(() => loadRecentEmoji())
   const cellRefs = useRef<(HTMLButtonElement | null)[]>([])
+
+  const activeTab = hideStickers ? 'emoji' : tab
+
+  useEffect(() => {
+    if (hideStickers) setTab('emoji')
+  }, [hideStickers])
 
   const sections = useMemo<Section[]>(() => {
     const recentItems: EmojiItem[] = recent.map((char) => ({ char, keywords: [] }))
@@ -63,7 +71,7 @@ export default function EmojiPicker({
       return
     }
 
-    if (tab !== 'emoji') return
+    if (activeTab !== 'emoji') return
 
     const target = (event.target as HTMLElement).closest('button')
     const index = cellRefs.current.findIndex((node) => node === target)
@@ -93,25 +101,27 @@ export default function EmojiPicker({
         <button
           type="button"
           role="tab"
-          aria-selected={tab === 'emoji'}
+          aria-selected={activeTab === 'emoji'}
           onClick={() => setTab('emoji')}
           className={`rounded-md px-2 py-1 text-xs ${
-            tab === 'emoji' ? 'bg-accent-soft text-ink' : 'text-ink-secondary'
+            activeTab === 'emoji' ? 'bg-accent-soft text-ink' : 'text-ink-secondary'
           }`}
         >
           Emoji
         </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={tab === 'sticker'}
-          onClick={() => setTab('sticker')}
-          className={`rounded-md px-2 py-1 text-xs ${
-            tab === 'sticker' ? 'bg-accent-soft text-ink' : 'text-ink-secondary'
-          }`}
-        >
-          表情包
-        </button>
+        {!hideStickers && (
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'sticker'}
+            onClick={() => setTab('sticker')}
+            className={`rounded-md px-2 py-1 text-xs ${
+              activeTab === 'sticker' ? 'bg-accent-soft text-ink' : 'text-ink-secondary'
+            }`}
+          >
+            表情包
+          </button>
+        )}
         <button
           type="button"
           onClick={onClose}
@@ -122,7 +132,7 @@ export default function EmojiPicker({
         </button>
       </div>
 
-      {tab === 'emoji' ? (
+      {activeTab === 'emoji' ? (
         <div role="tabpanel" aria-label="Emoji" className="max-h-[280px] overflow-y-auto p-1">
           {sections.map((section, sectionIndex) => (
             <section key={section.name} className="mb-2">

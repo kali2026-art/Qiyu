@@ -20,5 +20,6 @@
     "src/renderer/src/lib/emoji.ts",
     "tests/unit/**/*.ts",
     "tests/e2e/**/*.ts"
-  ]
+  ],
+  "exclude": ["tests/unit/chat-store-image.test.ts"]
 }

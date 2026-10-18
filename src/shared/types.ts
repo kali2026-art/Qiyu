@@ -303,4 +303,5 @@ export interface AppApi {
   onImageProgress(cb: (payload: ImageProgressPayload) => void): () => void
   onImageDone(cb: (payload: ImageDonePayload) => void): () => void
   onImageError(cb: (payload: ImageErrorPayload) => void): () => void
+  revealImage(conversationId: string, file: string): Promise<{ ok: true }>
 }
