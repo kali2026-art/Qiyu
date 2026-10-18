@@ -170,6 +170,60 @@ export interface ConversationSummary {
   personaId: string | null
 }
 
+export const STICKER_NAME_MAX = 12
+export const STICKER_IMPORT_MAX_BYTES = 5 * 1024 * 1024
+export const STICKER_PROMPT_LIMIT = 40
+export const IMAGE_SIZE_MIN = 256
+export const IMAGE_SIZE_MAX = 2048
+export const IMAGE_SIZE_STEP = 64
+export const IMAGE_TIMEOUT_MS = 180_000
+export const IMAGE_POLL_IDLE_MS = 60_000
+
+export interface ImageProfileSecret {
+  provider: ImageProvider
+  baseUrl: string
+  model?: string
+  apiKey: string
+  width: number
+  height: number
+  steps: number
+  sampler?: string
+  negativePrompt?: string
+}
+
+export interface StickerImportResult {
+  imported: Sticker[]
+  errors: { file: string; message: string }[]
+}
+
+export interface ImageGenerateInput {
+  conversationId: string
+  userMessageId: string
+  assistantMessageId: string
+  prompt: string
+  negativePrompt?: string
+}
+
+export interface ImageProgressPayload {
+  conversationId: string
+  messageId: string
+  progress: number
+  phase: string
+}
+
+export interface ImageDonePayload {
+  conversationId: string
+  messageId: string
+  image: ImageAttachment
+}
+
+export interface ImageErrorPayload {
+  conversationId: string
+  messageId: string
+  code: ErrorCode
+  message: string
+}
+
 export interface ChatRequestMessage {
   role: 'system' | 'user' | 'assistant'
   content: string
