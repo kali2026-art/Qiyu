@@ -1,0 +1,279 @@
+import { ipcMain, type BrowserWindow } from 'electron'
+import { randomUUID } from 'node:crypto'
+import type {
+  ChatMessage,
+  ChatProfileSecret,
+  ChatRequestMessage,
+  Conversation,
+  ModelProfileInput
+} from '../shared/types'
+import { buildContextMessages } from './chat/context'
+import { ChatService } from './chat/service'
+import { DEFAULT_CONVERSATION_TITLE, deriveTitle } from './chat/title'
+import { AppError, mapFetchError } from './errors'
+import type { ConfigStore } from './storage/config'
+import type { ConversationRepo } from './storage/conversations'
+
+export interface IpcDeps {
+  configStore: ConfigStore
+  repo: ConversationRepo
+  chatService: ChatService
+  getWindow: () => BrowserWindow | null
+  onTurnComplete?: (conversationId: string) => void
+}
+
+interface ChatSendInput {
+  conversationId: string
+  userMessageId: string
+  assistantMessageId: string
+  content: string
+}
+
+interface ActiveTask {
+  conversationId: string
+  controller: AbortController
+}
+
+export function registerIpc(deps: IpcDeps): void {
+  const { configStore, repo, chatService, getWindow, onTurnComplete } = deps
+  let activeTask: ActiveTask | null = null
+
+  const send = (channel: string, payload: unknown): void => {
+    getWindow()?.webContents.send(channel, payload)
+  }
+
+  async function persistMessage(
+    conversationId: string,
+    messageId: string,
+    patch: Partial<ChatMessage>
+  ): Promise<void> {
+    try {
+      await repo.mutate(conversationId, (draft) => {
+        const message = draft.messages.find((item) => item.id === messageId)
+        if (message) Object.assign(message, patch)
+      })
+    } catch {
+      // 会话可能已被删除，落盘失败不影响事件收尾
+    }
+  }
+
+  async function runStream(params: {
+    conversationId: string
+    messageId: string
+    profile: ChatProfileSecret
+    messages: ChatRequestMessage[]
+    controller: AbortController
+  }): Promise<void> {
+    const { conversationId, messageId, profile, messages, controller } = params
+    let content = ''
+
+    try {
+      content = await chatService.stream({
+        profile,
+        messages,
+        signal: controller.signal,
+        onDelta: (delta) => {
+          content += delta
+          send('chat:delta', { conversationId, messageId, delta })
+        }
+      })
+
+      await persistMessage(conversationId, messageId, {
+        content,
+        status: 'done',
+        error: undefined
+      })
+      send('chat:done', { conversationId, messageId, content })
+      onTurnComplete?.(conversationId)
+    } catch (error) {
+      const appError = mapFetchError(error)
+      const status = appError.code === 'aborted' ? 'aborted' : 'error'
+      await persistMessage(conversationId, messageId, {
+        content,
+        status,
+        error:
+          status === 'error'
+            ? { code: appError.code, message: appError.message }
+            : undefined
+      })
+      send('chat:error', {
+        conversationId,
+        messageId,
+        code: appError.code,
+        message: appError.message,
+        content
+      })
+    } finally {
+      if (activeTask?.controller === controller) activeTask = null
+    }
+  }
+
+  ipcMain.handle('config:get', () => ({
+    config: configStore.getView(),
+    activeProfile: configStore.getActiveProfileView(),
+    builtinPersonas: []
+  }))
+
+  ipcMain.handle(
+    'config:saveProfile',
+    (_event, profile: ModelProfileInput) => configStore.saveProfile(profile)
+  )
+
+  ipcMain.handle('config:deleteProfile', async (_event, { id }: { id: string }) => {
+    await configStore.deleteProfile(id)
+    return { ok: true }
+  })
+
+  ipcMain.handle(
+    'config:setActiveProfile',
+    async (_event, { id }: { id: string }) => {
+      await configStore.setActiveProfile(id)
+      return { ok: true }
+    }
+  )
+
+  ipcMain.handle(
+    'config:setSidebarCollapsed',
+    async (_event, { collapsed }: { collapsed: boolean }) => {
+      await configStore.setSidebarCollapsed(collapsed)
+      return { ok: true }
+    }
+  )
+
+  ipcMain.handle(
+    'config:testConnection',
+    async (_event, input: ModelProfileInput) => {
+      const stored = input.id ? configStore.getProfileSecret(input.id) : null
+      const apiKey = input.apiKey?.trim() || stored?.apiKey || ''
+      if (!apiKey) return { ok: false, message: '请填写 API Key' }
+
+      try {
+        const response = await fetch(
+          `${input.baseUrl.replace(/\/+$/, '')}/models`,
+          {
+            headers: { Authorization: `Bearer ${apiKey}` },
+            signal: AbortSignal.timeout(15_000)
+          }
+        )
+        if (!response.ok) {
+          return { ok: false, message: `连接失败（HTTP ${response.status}）` }
+        }
+        return { ok: true, message: '连接成功' }
+      } catch (error) {
+        return { ok: false, message: mapFetchError(error).message }
+      }
+    }
+  )
+
+  ipcMain.handle('conversation:list', () => repo.list())
+
+  ipcMain.handle(
+    'conversation:get',
+    (_event, { id }: { id: string }) => repo.get(id)
+  )
+
+  ipcMain.handle(
+    'conversation:create',
+    (_event, { profileId, personaId }: { profileId: string; personaId?: string | null }) =>
+      repo.create(profileId, personaId ?? null)
+  )
+
+  ipcMain.handle(
+    'conversation:rename',
+    (_event, { id, title }: { id: string; title: string }) =>
+      repo.rename(id, title)
+  )
+
+  ipcMain.handle('conversation:delete', async (_event, { id }: { id: string }) => {
+    if (activeTask?.conversationId === id) activeTask.controller.abort()
+    await repo.delete(id)
+    return { ok: true }
+  })
+
+  ipcMain.handle(
+    'conversation:setProfile',
+    async (_event, { id, profileId }: { id: string; profileId: string }) => {
+      await repo.setProfile(id, profileId)
+      return { ok: true }
+    }
+  )
+
+  ipcMain.handle('chat:abort', async (_event, { conversationId }: { conversationId: string }) => {
+    if (activeTask?.conversationId === conversationId) {
+      activeTask.controller.abort()
+    }
+    return { ok: true }
+  })
+
+  ipcMain.handle('chat:send', async (_event, input: ChatSendInput) => {
+    if (activeTask) {
+      throw new AppError('server', '请先停止当前生成')
+    }
+
+    const conversation = await repo.get(input.conversationId)
+    const profile = configStore.getProfileSecret(conversation.profileId)
+    if (!profile) {
+      throw new AppError('not_found', '所用模型已删除，请到设置中重新选择')
+    }
+
+    const updated = await repo.mutate(input.conversationId, (draft) => {
+      applyUserMessage(draft, input)
+      draft.messages.push({
+        id: input.assistantMessageId,
+        role: 'assistant',
+        kind: 'text',
+        content: '',
+        personaId: draft.personaId,
+        status: 'streaming',
+        createdAt: Date.now()
+      })
+      if (draft.title === DEFAULT_CONVERSATION_TITLE) {
+        draft.title = deriveTitle({ kind: 'text', content: input.content })
+      }
+    })
+
+    const controller = new AbortController()
+    activeTask = { conversationId: input.conversationId, controller }
+
+    const messages = buildContextMessages({ messages: updated.messages })
+
+    void runStream({
+      conversationId: input.conversationId,
+      messageId: input.assistantMessageId,
+      profile,
+      messages,
+      controller
+    })
+
+    return { ok: true }
+  })
+}
+
+function applyUserMessage(
+  conversation: Conversation,
+  input: ChatSendInput
+): void {
+  const index = conversation.messages.findIndex(
+    (message) => message.id === input.userMessageId
+  )
+
+  if (index !== -1) {
+    conversation.messages = conversation.messages.slice(0, index + 1)
+    conversation.messages[index].content = input.content
+    return
+  }
+
+  conversation.messages.push({
+    id: input.userMessageId,
+    role: 'user',
+    kind: 'text',
+    content: input.content,
+    personaId: conversation.personaId,
+    status: 'done',
+    createdAt: Date.now()
+  })
+}
+
+export function createMessageId(): string {
+  return randomUUID()
+}

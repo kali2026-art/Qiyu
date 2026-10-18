@@ -1,14 +1,112 @@
+import { app, BrowserWindow, protocol, net, session, shell, safeStorage } from 'electron'
 import { join } from 'node:path'
-import { app, BrowserWindow, shell } from 'electron'
+import { pathToFileURL } from 'node:url'
+import { ChatService } from './chat/service'
+import { registerIpc } from './ipc'
+import { resolveMediaPath } from './media'
+import { cleanupStaleTmp, ensureDir } from './storage/fs'
+import { ConfigStore } from './storage/config'
+import { ConversationRepo } from './storage/conversations'
+
+protocol.registerSchemesAsPrivileged([
+  {
+    scheme: 'media',
+    privileges: {
+      standard: true,
+      secure: true,
+      supportFetchAPI: true,
+      stream: true
+    }
+  }
+])
+
+let mainWindow: BrowserWindow | null = null
+
+const gotLock = app.requestSingleInstanceLock()
+
+if (!gotLock) {
+  app.quit()
+} else {
+  app.on('second-instance', () => {
+    if (!mainWindow) return
+    if (mainWindow.isMinimized()) mainWindow.restore()
+    mainWindow.focus()
+  })
+
+  app.whenReady().then(bootstrap).catch((error) => {
+    console.error(error)
+    app.quit()
+  })
+}
+
+async function bootstrap(): Promise<void> {
+  app.setName('AI Chat')
+
+  const dataDir = process.env.AI_CHAT_DATA_DIR ?? app.getPath('userData')
+  const imagesDir = join(dataDir, 'images')
+  const stickersDir = join(dataDir, 'stickers')
+
+  await ensureDir(dataDir)
+  await cleanupStaleTmp(dataDir, 24 * 60 * 60 * 1000)
+
+  const configStore = new ConfigStore(dataDir, {
+    isEncryptionAvailable: () => safeStorage.isEncryptionAvailable(),
+    encryptString: (text) => safeStorage.encryptString(text),
+    decryptString: (buffer) => safeStorage.decryptString(buffer)
+  })
+  await configStore.load()
+
+  const repo = new ConversationRepo(dataDir)
+  await repo.init()
+
+  protocol.handle('media', async (request) => {
+    const filePath = resolveMediaPath(request.url, {
+      images: imagesDir,
+      stickers: stickersDir
+    })
+    if (!filePath) return new Response('Not found', { status: 404 })
+    try {
+      return await net.fetch(pathToFileURL(filePath).toString())
+    } catch {
+      return new Response('Not found', { status: 404 })
+    }
+  })
+
+  if (!process.env.ELECTRON_RENDERER_URL) {
+    session.defaultSession.webRequest.onHeadersReceived((details, callback) => {
+      callback({
+        responseHeaders: {
+          ...details.responseHeaders,
+          'Content-Security-Policy': [
+            "default-src 'self'; connect-src 'none'; img-src 'self' data: https: media:; style-src 'self' 'unsafe-inline'; script-src 'self'"
+          ]
+        }
+      })
+    })
+  }
+
+  registerIpc({
+    configStore,
+    repo,
+    chatService: new ChatService(),
+    getWindow: () => mainWindow
+  })
+
+  createWindow()
+
+  app.on('activate', () => {
+    if (BrowserWindow.getAllWindows().length === 0) createWindow()
+  })
+}
 
 function createWindow(): void {
-  const win = new BrowserWindow({
+  mainWindow = new BrowserWindow({
     width: 1100,
     height: 760,
     minWidth: 900,
     minHeight: 600,
     show: false,
-    backgroundColor: '#fbf9f4',
+    backgroundColor: '#F7F3EC',
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
       contextIsolation: true,
@@ -17,28 +115,25 @@ function createWindow(): void {
     }
   })
 
-  win.on('ready-to-show', () => win.show())
+  mainWindow.on('ready-to-show', () => mainWindow?.show())
+  mainWindow.on('closed', () => {
+    mainWindow = null
+  })
 
-  win.webContents.setWindowOpenHandler(({ url }) => {
+  mainWindow.webContents.setWindowOpenHandler(({ url }) => {
     if (url.startsWith('https://') || url.startsWith('http://')) {
       void shell.openExternal(url)
     }
     return { action: 'deny' }
   })
 
-  if (process.env.ELECTRON_RENDERER_URL) {
-    void win.loadURL(process.env.ELECTRON_RENDERER_URL)
+  const devUrl = process.env.ELECTRON_RENDERER_URL
+  if (devUrl) {
+    void mainWindow.loadURL(devUrl)
   } else {
-    void win.loadFile(join(__dirname, '../renderer/index.html'))
+    void mainWindow.loadFile(join(__dirname, '../renderer/index.html'))
   }
 }
-
-app.whenReady().then(() => {
-  createWindow()
-  app.on('activate', () => {
-    if (BrowserWindow.getAllWindows().length === 0) createWindow()
-  })
-})
 
 app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') app.quit()
