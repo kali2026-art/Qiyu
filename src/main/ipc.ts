@@ -23,6 +23,8 @@ import {
   testImageConnection
 } from './image/connect'
 import { ImageService } from './image/service'
+import { buildMemoryBlock } from './memory/inject'
+import type { MemoryStore } from './memory/store'
 import { BUILTIN_PERSONAS } from './personas/builtin'
 import type { ConfigStore } from './storage/config'
 import type { ConversationRepo } from './storage/conversations'
@@ -33,6 +35,7 @@ export interface IpcDeps {
   repo: ConversationRepo
   chatService: ChatService
   stickerService: StickerService
+  memoryStore: MemoryStore
   imagesRoot: string
   getWindow: () => BrowserWindow | null
   onTurnComplete?: (conversationId: string) => void
@@ -57,6 +60,7 @@ export function registerIpc(deps: IpcDeps): void {
     repo,
     chatService,
     stickerService,
+    memoryStore,
     imagesRoot,
     getWindow,
     onTurnComplete
@@ -377,10 +381,12 @@ export function registerIpc(deps: IpcDeps): void {
     activeTask = { conversationId: input.conversationId, controller }
 
     const persona = configStore.getPersona(updated.personaId)
+    const memory = await memoryStore.read(updated.id, updated.personaId)
     const messages = buildContextMessages({
       messages: updated.messages,
       personaPrompt: persona?.systemPrompt,
-      stickerInstruction: buildStickerInstruction(stickerService.list())
+      stickerInstruction: buildStickerInstruction(stickerService.list()),
+      memoryBlock: buildMemoryBlock(memory.memory.items)
     })
 
     void runStream({

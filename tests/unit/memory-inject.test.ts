@@ -1,0 +1,113 @@
+import { describe, expect, it } from 'vitest'
+import { buildContextMessages } from '../../src/main/chat/context'
+import {
+  buildMemoryBlock,
+  pickMemoryContents,
+  renderMemorySection
+} from '../../src/main/memory/inject'
+import type { ChatMessage, MemoryItem } from '../../src/shared/types'
+
+const HEADER =
+  '以下为本会话已积累的记忆，仅供理解上下文，不要主动复述或逐条确认'
+
+function item(overrides: Partial<MemoryItem> = {}): MemoryItem {
+  return {
+    id: 'm1',
+    kind: 'detail',
+    content: '用户喜欢喝咖啡',
+    source: 'auto',
+    enabled: true,
+    createdAt: 1,
+    updatedAt: 1,
+    ...overrides
+  }
+}
+
+function message(overrides: Partial<ChatMessage>): ChatMessage {
+  return {
+    id: 'm1',
+    role: 'user',
+    kind: 'text',
+    content: '',
+    status: 'done',
+    createdAt: 1,
+    ...overrides
+  } as ChatMessage
+}
+
+describe('记忆注入块', () => {
+  it('只注入启用条目，核心在前且按更新时间倒序', () => {
+    const block = buildMemoryBlock([
+      item({ id: 'a', kind: 'detail', content: '最近在学 Rust', updatedAt: 2 }),
+      item({ id: 'b', kind: 'core', content: '用户是后端工程师', updatedAt: 1 }),
+      item({ id: 'c', kind: 'detail', content: '用户住在杭州', updatedAt: 3 }),
+      item({ id: 'd', kind: 'detail', content: '已停用', enabled: false, updatedAt: 9 })
+    ])
+
+    expect(block).toBe(
+      [
+        HEADER,
+        '【核心】\n- 用户是后端工程师',
+        '【细节】\n- 用户住在杭州\n- 最近在学 Rust'
+      ].join('\n\n')
+    )
+  })
+
+  it('没有可注入条目时返回 null', () => {
+    expect(buildMemoryBlock([])).toBeNull()
+    expect(buildMemoryBlock([item({ enabled: false })])).toBeNull()
+  })
+
+  it('renderMemorySection 生成标签与列表', () => {
+    expect(renderMemorySection('core', ['A', 'B'])).toBe('【核心】\n- A\n- B')
+  })
+
+  it('超预算时裁剪最旧条目并至少保留最新 1 条', () => {
+    const items = Array.from({ length: 400 }, (_, index) =>
+      item({
+        id: `m${index}`,
+        content: `${'字'.repeat(40)}${index}`,
+        updatedAt: index
+      })
+    )
+    const picked = pickMemoryContents(items, 'detail')
+    expect(picked.length).toBeGreaterThan(0)
+    expect(picked.length).toBeLessThan(400)
+    expect(picked[0]).toContain('399')
+
+    const single = pickMemoryContents(
+      [item({ id: 'only', content: '字'.repeat(2000), updatedAt: 1 })],
+      'detail'
+    )
+    expect(single).toHaveLength(1)
+  })
+
+  it('记忆段拼在 system 末尾且不挤占历史预算', () => {
+    const messages: ChatMessage[] = [
+      message({ id: 'u1', role: 'user', content: '你好', createdAt: 1 }),
+      message({
+        id: 'a1',
+        role: 'assistant',
+        content: '你好呀',
+        personaId: null,
+        createdAt: 2
+      })
+    ]
+    const longMemory = `【细节】\n- ${'记忆'.repeat(300)}`
+    const built = buildContextMessages({
+      personaPrompt: '你是助手',
+      memoryBlock: longMemory,
+      messages,
+      budget: 300
+    })
+
+    expect(built[0]).toEqual({
+      role: 'system',
+      content: `你是助手\n\n${longMemory}`
+    })
+    expect(built.slice(1).map((entry) => entry.content)).toEqual([
+      '你好',
+      '你好呀'
+    ])
+  })
+})

@@ -4,6 +4,7 @@ import { pathToFileURL } from 'node:url'
 import { ChatService } from './chat/service'
 import { registerIpc } from './ipc'
 import { resolveMediaPath } from './media'
+import { MemoryStore } from './memory/store'
 import { cleanupStaleTmp, ensureDir } from './storage/fs'
 import { ConfigStore } from './storage/config'
 import { ConversationRepo } from './storage/conversations'
@@ -64,6 +65,8 @@ async function bootstrap(): Promise<void> {
   const repo = new ConversationRepo(dataDir)
   await repo.init()
 
+  const memoryStore = new MemoryStore(dataDir)
+
   protocol.handle('media', async (request) => {
     const filePath = resolveMediaPath(request.url, {
       images: imagesDir,
@@ -96,6 +99,7 @@ async function bootstrap(): Promise<void> {
     repo,
     chatService: new ChatService(),
     stickerService: new StickerService(stickersDir, builtinStickersDir, configStore),
+    memoryStore,
     imagesRoot: imagesDir,
     getWindow: () => mainWindow
   })
