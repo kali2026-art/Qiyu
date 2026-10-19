@@ -8,6 +8,10 @@ import type {
   Conversation,
   ImageGenerateInput,
   ImageProfileInput,
+  MemoryAddInput,
+  MemoryDeleteInput,
+  MemoryQuery,
+  MemoryUpdateInput,
   ModelProfileInput,
   PersonaInput,
   Sticker
@@ -23,6 +27,7 @@ import {
   testImageConnection
 } from './image/connect'
 import { ImageService } from './image/service'
+import { createMemoryHandlers } from './memory/handlers'
 import { buildMemoryBlock } from './memory/inject'
 import type { MemoryStore } from './memory/store'
 import { BUILTIN_PERSONAS } from './personas/builtin'
@@ -340,6 +345,24 @@ export function registerIpc(deps: IpcDeps): void {
     }
     return { ok: true }
   })
+
+  const memoryHandlers = createMemoryHandlers(memoryStore)
+
+  ipcMain.handle('memory:list', (_event, input: MemoryQuery) =>
+    memoryHandlers.list(input)
+  )
+  ipcMain.handle('memory:add', (_event, input: MemoryAddInput) =>
+    memoryHandlers.add(input)
+  )
+  ipcMain.handle('memory:update', (_event, input: MemoryUpdateInput) =>
+    memoryHandlers.update(input)
+  )
+  ipcMain.handle('memory:delete', (_event, input: MemoryDeleteInput) =>
+    memoryHandlers.remove(input)
+  )
+  ipcMain.handle('memory:clear', (_event, input: MemoryQuery) =>
+    memoryHandlers.clear(input)
+  )
 
   ipcMain.handle('chat:send', async (_event, input: ChatSendInput) => {
     if (activeTask || imageService.isBusy()) {

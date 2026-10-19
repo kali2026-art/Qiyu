@@ -342,5 +342,11 @@ export interface AppApi {
   onImageProgress(cb: (payload: ImageProgressPayload) => void): () => void
   onImageDone(cb: (payload: ImageDonePayload) => void): () => void
   onImageError(cb: (payload: ImageErrorPayload) => void): () => void
+  listMemory(input: MemoryQuery): Promise<MemoryListResult>
+  addMemory(input: MemoryAddInput): Promise<MemoryMutationResult>
+  updateMemory(input: MemoryUpdateInput): Promise<MemoryMutationResult>
+  deleteMemory(input: MemoryDeleteInput): Promise<{ ok: true }>
+  clearMemory(input: MemoryQuery): Promise<{ ok: true }>
+  onMemoryUpdated(cb: (payload: MemoryUpdatedPayload) => void): () => void
   revealImage(conversationId: string, file: string): Promise<{ ok: true }>
 }

@@ -58,6 +58,12 @@ const api: AppApi = {
   onImageProgress: (callback) => subscribe('image:progress', callback),
   onImageDone: (callback) => subscribe('image:done', callback),
   onImageError: (callback) => subscribe('image:error', callback),
+  listMemory: (input) => ipcRenderer.invoke('memory:list', input),
+  addMemory: (input) => ipcRenderer.invoke('memory:add', input),
+  updateMemory: (input) => ipcRenderer.invoke('memory:update', input),
+  deleteMemory: (input) => ipcRenderer.invoke('memory:delete', input),
+  clearMemory: (input) => ipcRenderer.invoke('memory:clear', input),
+  onMemoryUpdated: (callback) => subscribe('memory:updated', callback),
   revealImage: (conversationId: string, file: string) =>
     ipcRenderer.invoke('image:reveal', { conversationId, file })
 }
