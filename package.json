@@ -3,6 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "description": "Local Windows AI chat client",
+  "author": "AI Chat Team",
   "main": "./out/main/index.js",
   "scripts": {
     "dev": "electron-vite dev",
@@ -12,6 +13,7 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:e2e": "npm run build && playwright test",
+    "icon": "node scripts/generate-icon.mjs",
     "build:win": "npm run build && electron-builder --win --x64"
   },
   "dependencies": {
