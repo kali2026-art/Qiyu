@@ -12,6 +12,7 @@ export interface MessageItemProps {
   streaming: boolean
   onRegenerate: (messageId: string) => void
   onEditAndResend: (messageId: string, content: string) => void
+  onSaveMemory?: (messageId: string) => Promise<string>
 }
 
 const ACTION_CLASS = 'rounded px-1.5 py-0.5 hover:bg-accent-soft/60 hover:text-ink'
@@ -20,13 +21,15 @@ export default function MessageItem({
   message,
   streaming,
   onRegenerate,
-  onEditAndResend
+  onEditAndResend,
+  onSaveMemory
 }: MessageItemProps): JSX.Element {
   const [copied, setCopied] = useState<'message' | 'prompt' | null>(null)
   const [editing, setEditing] = useState(false)
   const [draft, setDraft] = useState(message.content)
   const [preview, setPreview] = useState<{ src: string; alt: string } | null>(null)
   const [revealError, setRevealError] = useState<string | null>(null)
+  const [memoryNotice, setMemoryNotice] = useState<string | null>(null)
   const triggerRef = useRef<HTMLButtonElement | null>(null)
   const stickers = useChatStore((state) => state.stickers)
   const conversationId = useChatStore((state) => state.current?.id ?? '')
@@ -68,6 +71,14 @@ export default function MessageItem({
 
     setEditing(false)
     onEditAndResend(message.id, text)
+  }
+
+  async function saveMemory(): Promise<void> {
+    if (!onSaveMemory) return
+
+    const notice = await onSaveMemory(message.id)
+    setMemoryNotice(notice)
+    window.setTimeout(() => setMemoryNotice(null), 2000)
   }
 
   function openPreview(event: MouseEvent<HTMLButtonElement>, image: ImageAttachment): void {
@@ -156,7 +167,23 @@ export default function MessageItem({
               >
                 编辑并重发
               </button>
+              {message.kind === 'text' && onSaveMemory && (
+                <button
+                  type="button"
+                  onClick={() => void saveMemory()}
+                  aria-label="存入记忆"
+                  className={ACTION_CLASS}
+                >
+                  存入记忆
+                </button>
+              )}
             </div>
+          )}
+
+          {memoryNotice && (
+            <span role="status" className="text-xs text-ink-secondary">
+              {memoryNotice}
+            </span>
           )}
         </div>
       </article>
@@ -378,7 +405,23 @@ export default function MessageItem({
           >
             重新生成
           </button>
+          {message.kind === 'text' && message.content && onSaveMemory && (
+            <button
+              type="button"
+              onClick={() => void saveMemory()}
+              aria-label="存入记忆"
+              className={ACTION_CLASS}
+            >
+              存入记忆
+            </button>
+          )}
         </div>
+      )}
+
+      {memoryNotice && (
+        <span role="status" className="text-xs text-ink-secondary">
+          {memoryNotice}
+        </span>
       )}
 
       {preview && (

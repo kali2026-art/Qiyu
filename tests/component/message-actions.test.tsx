@@ -126,4 +126,58 @@ describe('消息操作', () => {
 
     expect(screen.queryByRole('button', { name: '编辑并重发' })).toBeNull()
   })
+
+  it('助手消息可以存入记忆并显示结果', async () => {
+    const onSaveMemory = vi.fn(async () => '已存入记忆')
+
+    render(
+      <MessageItem
+        message={message()}
+        streaming={false}
+        onRegenerate={noop}
+        onEditAndResend={noop}
+        onSaveMemory={onSaveMemory}
+      />
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: '存入记忆' }))
+
+    await vi.waitFor(() => {
+      expect(screen.getByRole('status').textContent).toBe('已存入记忆')
+    })
+    expect(onSaveMemory).toHaveBeenCalledWith('m1')
+  })
+
+  it('存入记忆失败时显示返回文案', async () => {
+    const onSaveMemory = vi.fn(async () => '细节记忆已满 300 条，请先删除或停用部分记忆')
+
+    render(
+      <MessageItem
+        message={message({ role: 'user', content: '帮我看下这段代码' })}
+        streaming={false}
+        onRegenerate={noop}
+        onEditAndResend={noop}
+        onSaveMemory={onSaveMemory}
+      />
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: '存入记忆' }))
+
+    await vi.waitFor(() => {
+      expect(screen.getByRole('status').textContent).toContain('细节记忆已满')
+    })
+  })
+
+  it('未提供存入记忆回调时不显示按钮', () => {
+    render(
+      <MessageItem
+        message={message()}
+        streaming={false}
+        onRegenerate={noop}
+        onEditAndResend={noop}
+      />
+    )
+
+    expect(screen.queryByRole('button', { name: '存入记忆' })).toBeNull()
+  })
 })

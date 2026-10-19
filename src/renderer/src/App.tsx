@@ -71,6 +71,7 @@ export default function App(): JSX.Element {
               streamingMessageId={store.streams[current.id]?.messageId ?? null}
               onRegenerate={(id) => void store.regenerate(id)}
               onEditAndResend={(id, content) => void store.editAndResend(id, content)}
+              onSaveMemory={store.saveMemoryFromMessage}
             />
           ) : (
             <EmptyState

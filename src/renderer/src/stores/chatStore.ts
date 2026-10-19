@@ -1,4 +1,5 @@
 import { create } from 'zustand'
+import { normalizeMemoryContent, truncateMemoryContent } from '@shared/memory'
 import type {
   AppConfigView,
   ChatMessage,
@@ -17,6 +18,7 @@ import type {
   StickerImportResult
 } from '@shared/types'
 import { newId } from '../lib/id'
+import { messagePlainText } from '../lib/plainText'
 
 interface StreamState {
   messageId: string
@@ -69,6 +71,7 @@ export interface ChatState {
   updateMemory: (id: string, patch: MemoryItemInput) => Promise<string | null>
   deleteMemory: (id: string) => Promise<void>
   clearMemory: () => Promise<void>
+  saveMemoryFromMessage: (messageId: string) => Promise<string>
   toggleSidebar: () => Promise<void>
   setProfile: (profileId: string) => Promise<void>
   setPersona: (personaId: string | null) => Promise<void>
@@ -112,6 +115,13 @@ const IPC_PREFIX = /^Error invoking remote method '[^']+': (?:Error: )?/
 function errorText(error: unknown): string {
   const raw = error instanceof Error ? error.message : String(error)
   return raw.replace(IPC_PREFIX, '')
+}
+
+function personaName(state: ChatState, personaId: string | null): string | null {
+  if (!personaId) return null
+
+  const personas = [...state.builtinPersonas, ...(state.config?.personas ?? [])]
+  return personas.find((persona) => persona.id === personaId)?.name ?? null
 }
 
 function patchMessage(
@@ -495,6 +505,38 @@ export const useChatStore = create<ChatState>((set, get) => ({
       await get().reloadMemory()
     } catch (error) {
       set({ memoryError: errorText(error) })
+    }
+  },
+
+  saveMemoryFromMessage: async (messageId) => {
+    const current = get().current
+    if (!current) return '请先选择一个会话'
+
+    const message = current.messages.find((item) => item.id === messageId)
+    if (!message || message.kind !== 'text') return '这条消息没有可保存的文字'
+
+    const text =
+      message.role === 'assistant' ? messagePlainText(message.content) : message.content
+    const content = truncateMemoryContent(normalizeMemoryContent(text), 'detail')
+    if (!content) return '这条消息没有可保存的文字'
+
+    const personaId = message.personaId ?? current.personaId
+
+    try {
+      const result = await window.api.addMemory({
+        conversationId: current.id,
+        personaId,
+        kind: 'detail',
+        content
+      })
+      if (!result.ok) return result.message ?? '存入记忆失败'
+
+      if (get().current?.personaId === personaId) await get().reloadMemory()
+
+      const name = personaName(get(), personaId)
+      return name ? `已存入「${name}」的记忆` : '已存入记忆'
+    } catch (error) {
+      return errorText(error)
     }
   },
 

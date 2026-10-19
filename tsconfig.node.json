@@ -18,6 +18,7 @@
     "src/preload/**/*.ts",
     "src/shared/**/*.ts",
     "src/renderer/src/lib/emoji.ts",
+    "src/renderer/src/lib/plainText.ts",
     "tests/unit/**/*.ts",
     "tests/e2e/**/*.ts"
   ],

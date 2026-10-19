@@ -2,6 +2,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type {
   AppApi,
+  ChatMessage,
   Conversation,
   MemoryListResult,
   MemoryMutationResult,
@@ -88,6 +89,8 @@ function createApi() {
     ),
     addMemory: vi.fn(
       async (input: {
+        conversationId: string
+        personaId: string | null
         kind: 'core' | 'detail'
         content: string
       }): Promise<MemoryMutationResult> => ({
@@ -221,5 +224,97 @@ describe('chatStore memory', () => {
 
     expect(state().memory).toBeNull()
     expect(state().memoryOpen).toBe(false)
+  })
+})
+
+describe('saveMemoryFromMessage', () => {
+  function textMessage(overrides: Partial<ChatMessage> = {}): ChatMessage {
+    return {
+      id: 'a1',
+      role: 'assistant',
+      kind: 'text',
+      content: '你好',
+      status: 'done',
+      createdAt: 2,
+      ...overrides
+    }
+  }
+
+  it('助手消息去掉 Markdown 后存为细节记忆', async () => {
+    useChatStore.setState({
+      current: conversation({
+        messages: [textMessage({ content: '## 建议\n\n用 **TypeScript**。' })]
+      })
+    })
+
+    const notice = await state().saveMemoryFromMessage('a1')
+
+    expect(notice).toBe('已存入记忆')
+    expect(api.addMemory).toHaveBeenCalledWith({
+      conversationId: 'c1',
+      personaId: null,
+      kind: 'detail',
+      content: '建议 用 TypeScript。'
+    })
+    expect(api.listMemory).toHaveBeenCalledTimes(2)
+  })
+
+  it('用户消息按原文归一化后存入当前人格', async () => {
+    useChatStore.setState({
+      builtinPersonas: [
+        {
+          id: 'builtin:coder',
+          name: '编程搭子',
+          description: '',
+          systemPrompt: '',
+          builtin: true
+        }
+      ],
+      current: conversation({
+        personaId: 'builtin:coder',
+        messages: [textMessage({ role: 'user', content: '  多行\n内容  ' })]
+      })
+    })
+
+    const notice = await state().saveMemoryFromMessage('a1')
+
+    expect(notice).toBe('已存入「编程搭子」的记忆')
+    expect(api.addMemory).toHaveBeenCalledWith({
+      conversationId: 'c1',
+      personaId: 'builtin:coder',
+      kind: 'detail',
+      content: '多行 内容'
+    })
+  })
+
+  it('存入其他人格时不刷新当前列表', async () => {
+    useChatStore.setState({
+      current: conversation({
+        messages: [textMessage({ personaId: 'builtin:writer', content: '旧人格的回答' })]
+      })
+    })
+
+    const notice = await state().saveMemoryFromMessage('a1')
+
+    expect(notice).toBe('已存入记忆')
+    expect(api.addMemory).toHaveBeenCalledWith(
+      expect.objectContaining({ personaId: 'builtin:writer' })
+    )
+    expect(api.listMemory).toHaveBeenCalledTimes(1)
+  })
+
+  it('非文本消息与空内容都拒绝保存', async () => {
+    useChatStore.setState({
+      current: conversation({
+        messages: [
+          textMessage({ kind: 'sticker', content: '开心' }),
+          textMessage({ id: 'a2', content: '![图](a.png)' })
+        ]
+      })
+    })
+
+    expect(await state().saveMemoryFromMessage('a1')).toBe('这条消息没有可保存的文字')
+    expect(await state().saveMemoryFromMessage('a2')).toBe('这条消息没有可保存的文字')
+    expect(api.addMemory).not.toHaveBeenCalled()
   })
 })

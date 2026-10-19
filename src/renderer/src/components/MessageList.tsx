@@ -7,6 +7,7 @@ export interface MessageListProps {
   streamingMessageId: string | null
   onRegenerate: (messageId: string) => void
   onEditAndResend: (messageId: string, content: string) => void
+  onSaveMemory?: (messageId: string) => Promise<string>
 }
 
 const BOTTOM_THRESHOLD = 80
@@ -16,7 +17,8 @@ export default function MessageList({
   messages,
   streamingMessageId,
   onRegenerate,
-  onEditAndResend
+  onEditAndResend,
+  onSaveMemory
 }: MessageListProps): JSX.Element {
   const scrollRef = useRef<HTMLDivElement>(null)
   const messagesRef = useRef(messages)
@@ -77,6 +79,7 @@ export default function MessageList({
               streaming={message.id === streamingMessageId}
               onRegenerate={onRegenerate}
               onEditAndResend={onEditAndResend}
+              onSaveMemory={onSaveMemory}
             />
           ))}
         </div>
