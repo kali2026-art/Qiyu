@@ -36,6 +36,9 @@ function setup(overrides: Partial<React.ComponentProps<typeof ChatHeader>> = {})
     onChangeProfile: vi.fn(),
     onChangePersona: vi.fn(),
     onOpenSettings: vi.fn(),
+    memoryCount: 0,
+    memoryDisabled: false,
+    onOpenMemory: vi.fn(),
     ...overrides
   }
   render(<ChatHeader {...props} />)
@@ -76,5 +79,16 @@ describe('ChatHeader', () => {
 
     await user.click(screen.getByLabelText('收起侧栏'))
     expect(props.onToggleSidebar).toHaveBeenCalledTimes(1)
+  })
+
+  it('显示记忆入口并可打开', async () => {
+    const user = userEvent.setup()
+    const props = setup({ memoryCount: 3 })
+
+    const button = screen.getByRole('button', { name: '打开记忆' })
+    expect(button.textContent).toContain('3')
+
+    await user.click(button)
+    expect(props.onOpenMemory).toHaveBeenCalledTimes(1)
   })
 })

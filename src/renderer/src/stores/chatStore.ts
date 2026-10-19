@@ -6,6 +6,9 @@ import type {
   ConversationSummary,
   ImageProfileInput,
   ImageProfileView,
+  MemoryItemInput,
+  MemoryKind,
+  MemoryListResult,
   ModelProfileInput,
   ModelProfileView,
   Persona,
@@ -49,6 +52,9 @@ export interface ChatState {
   draft: string
   imageMode: ComposerMode
   error: string | null
+  memory: MemoryListResult | null
+  memoryOpen: boolean
+  memoryError: string | null
   init: () => Promise<void>
   reloadConfig: () => Promise<void>
   reloadConversations: () => Promise<void>
@@ -56,6 +62,13 @@ export interface ChatState {
   selectConversation: (id: string) => Promise<void>
   renameConversation: (id: string, title: string) => Promise<void>
   deleteConversation: (id: string) => Promise<void>
+  reloadMemory: () => Promise<void>
+  openMemory: () => void
+  closeMemory: () => void
+  addMemory: (kind: MemoryKind, content: string) => Promise<string | null>
+  updateMemory: (id: string, patch: MemoryItemInput) => Promise<string | null>
+  deleteMemory: (id: string) => Promise<void>
+  clearMemory: () => Promise<void>
   toggleSidebar: () => Promise<void>
   setProfile: (profileId: string) => Promise<void>
   setPersona: (personaId: string | null) => Promise<void>
@@ -137,6 +150,9 @@ export const useChatStore = create<ChatState>((set, get) => ({
   draft: '',
   imageMode: 'chat',
   error: null,
+  memory: null,
+  memoryOpen: false,
+  memoryError: null,
 
   init: async () => {
     if (get().initialized) return
@@ -261,6 +277,14 @@ export const useChatStore = create<ChatState>((set, get) => ({
       })
     })
 
+    window.api.onMemoryUpdated(({ conversationId, personaId }) => {
+      const current = get().current
+      if (!current || current.id !== conversationId || current.personaId !== personaId) {
+        return
+      }
+      void get().reloadMemory()
+    })
+
     await get().reloadConfig()
     await get().reloadStickers()
     await get().reloadConversations()
@@ -311,6 +335,8 @@ export const useChatStore = create<ChatState>((set, get) => ({
       current: conversation,
       error: null
     }))
+
+    await get().reloadMemory()
   },
 
   selectConversation: async (id) => {
@@ -327,8 +353,12 @@ export const useChatStore = create<ChatState>((set, get) => ({
             status: 'streaming'
           }))
         : conversation,
+      memory: null,
+      memoryError: null,
       error: null
     })
+
+    await get().reloadMemory()
   },
 
   renameConversation: async (id, title) => {
@@ -361,12 +391,111 @@ export const useChatStore = create<ChatState>((set, get) => ({
         conversations: state.conversations.filter((item) => item.id !== id),
         streams,
         imageProgress,
-        current: state.current?.id === id ? null : state.current
+        current: state.current?.id === id ? null : state.current,
+        memory: state.current?.id === id ? null : state.memory,
+        memoryOpen: state.current?.id === id ? false : state.memoryOpen,
+        memoryError: state.current?.id === id ? null : state.memoryError
       }
     })
 
     const next = get().conversations[0]
     if (!get().current && next) await get().selectConversation(next.id)
+  },
+
+  reloadMemory: async () => {
+    const current = get().current
+    if (!current) {
+      set({ memory: null, memoryError: null })
+      return
+    }
+
+    const { id, personaId } = current
+
+    try {
+      const memory = await window.api.listMemory({ conversationId: id, personaId })
+      const latest = get().current
+      if (!latest || latest.id !== id || latest.personaId !== personaId) return
+      set({ memory, memoryError: null })
+    } catch (error) {
+      const latest = get().current
+      if (!latest || latest.id !== id || latest.personaId !== personaId) return
+      set({ memoryError: errorText(error) })
+    }
+  },
+
+  openMemory: () => {
+    set({ memoryOpen: true })
+    void get().reloadMemory()
+  },
+
+  closeMemory: () => set({ memoryOpen: false }),
+
+  addMemory: async (kind, content) => {
+    const current = get().current
+    if (!current) return '请先选择一个会话'
+
+    try {
+      const result = await window.api.addMemory({
+        conversationId: current.id,
+        personaId: current.personaId,
+        kind,
+        content
+      })
+      if (!result.ok) return result.message ?? '添加记忆失败'
+      await get().reloadMemory()
+      return null
+    } catch (error) {
+      return errorText(error)
+    }
+  },
+
+  updateMemory: async (id, patch) => {
+    const current = get().current
+    if (!current) return '请先选择一个会话'
+
+    try {
+      const result = await window.api.updateMemory({
+        conversationId: current.id,
+        personaId: current.personaId,
+        item: { ...patch, id }
+      })
+      if (!result.ok) return result.message ?? '更新记忆失败'
+      await get().reloadMemory()
+      return null
+    } catch (error) {
+      return errorText(error)
+    }
+  },
+
+  deleteMemory: async (id) => {
+    const current = get().current
+    if (!current) return
+
+    try {
+      await window.api.deleteMemory({
+        conversationId: current.id,
+        personaId: current.personaId,
+        id
+      })
+      await get().reloadMemory()
+    } catch (error) {
+      set({ memoryError: errorText(error) })
+    }
+  },
+
+  clearMemory: async () => {
+    const current = get().current
+    if (!current) return
+
+    try {
+      await window.api.clearMemory({
+        conversationId: current.id,
+        personaId: current.personaId
+      })
+      await get().reloadMemory()
+    } catch (error) {
+      set({ memoryError: errorText(error) })
+    }
   },
 
   toggleSidebar: async () => {
@@ -406,6 +535,8 @@ export const useChatStore = create<ChatState>((set, get) => ({
         item.id === current.id ? { ...item, personaId } : item
       )
     }))
+
+    await get().reloadMemory()
   },
 
   saveProfile: async (input) => {

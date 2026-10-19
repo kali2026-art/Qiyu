@@ -1,3 +1,4 @@
+import type { Ref } from 'react'
 import type { ModelProfileView, Persona } from '@shared/types'
 
 export interface ChatHeaderProps {
@@ -11,6 +12,10 @@ export interface ChatHeaderProps {
   onChangeProfile: (id: string) => void
   onChangePersona: (id: string | null) => void
   onOpenSettings: () => void
+  memoryCount: number
+  memoryDisabled: boolean
+  onOpenMemory: () => void
+  memoryButtonRef?: Ref<HTMLButtonElement>
 }
 
 export default function ChatHeader({
@@ -23,7 +28,11 @@ export default function ChatHeader({
   onToggleSidebar,
   onChangeProfile,
   onChangePersona,
-  onOpenSettings
+  onOpenSettings,
+  memoryCount,
+  memoryDisabled,
+  onOpenMemory,
+  memoryButtonRef
 }: ChatHeaderProps): JSX.Element {
   const personaMissing =
     !!currentPersonaId &&
@@ -71,6 +80,17 @@ export default function ChatHeader({
           </optgroup>
         )}
       </select>
+
+      <button
+        ref={memoryButtonRef}
+        type="button"
+        aria-label="打开记忆"
+        onClick={onOpenMemory}
+        disabled={memoryDisabled}
+        className="rounded-md border border-line-strong px-2 py-1 text-xs text-ink-secondary hover:text-ink disabled:opacity-40"
+      >
+        记忆 {memoryCount}
+      </button>
 
       {profiles.length === 0 ? (
         <button

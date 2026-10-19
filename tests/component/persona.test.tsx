@@ -35,6 +35,9 @@ describe('ChatHeader 人格下拉', () => {
         onChangeProfile={vi.fn()}
         onChangePersona={vi.fn()}
         onOpenSettings={vi.fn()}
+        memoryCount={0}
+        memoryDisabled={false}
+        onOpenMemory={vi.fn()}
       />
     )
 
@@ -60,6 +63,9 @@ describe('ChatHeader 人格下拉', () => {
         onChangeProfile={vi.fn()}
         onChangePersona={onChangePersona}
         onOpenSettings={vi.fn()}
+        memoryCount={0}
+        memoryDisabled={false}
+        onOpenMemory={vi.fn()}
       />
     )
 
@@ -87,6 +93,9 @@ describe('ChatHeader 人格下拉', () => {
         onChangeProfile={vi.fn()}
         onChangePersona={vi.fn()}
         onOpenSettings={vi.fn()}
+        memoryCount={0}
+        memoryDisabled={false}
+        onOpenMemory={vi.fn()}
       />
     )
 

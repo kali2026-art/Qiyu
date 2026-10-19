@@ -92,7 +92,13 @@ function createApi() {
     onImageError: vi.fn((callback: (payload: ImageErrorPayload) => void) => {
       handlers.error = callback
       return () => {}
-    })
+    }),
+    listMemory: vi.fn(async () => ({
+      items: [],
+      limits: { core: 60, detail: 300 },
+      corrupted: false
+    })),
+    onMemoryUpdated: vi.fn((_callback: (payload: unknown) => void) => () => {})
   }
 }
 

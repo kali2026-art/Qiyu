@@ -1,7 +1,8 @@
-import { useEffect } from 'react'
+import { useEffect, useRef } from 'react'
 import ChatHeader from './components/ChatHeader'
 import Composer from './components/Composer'
 import EmptyState from './components/EmptyState'
+import MemoryDrawer from './components/MemoryDrawer'
 import MessageList from './components/MessageList'
 import SettingsDialog from './components/SettingsDialog'
 import Sidebar from './components/Sidebar'
@@ -16,6 +17,10 @@ export default function App(): JSX.Element {
 
   const current = store.current
   const profiles = store.config?.profiles ?? []
+  const memoryButtonRef = useRef<HTMLButtonElement | null>(null)
+  const personas = [...store.builtinPersonas, ...(store.config?.personas ?? [])]
+  const memoryPersonaName =
+    personas.find((persona) => persona.id === current?.personaId)?.name ?? null
 
   const busy =
     Object.keys(store.streams).length > 0 ||
@@ -47,12 +52,16 @@ export default function App(): JSX.Element {
           title={current?.title ?? '新对话'}
           profiles={profiles}
           activeProfileId={current?.profileId ?? store.activeProfile?.id ?? null}
-          personas={[...store.builtinPersonas, ...(store.config?.personas ?? [])]}
+          personas={personas}
           currentPersonaId={current?.personaId ?? null}
           onToggleSidebar={() => void store.toggleSidebar()}
           onChangeProfile={(id) => void store.setProfile(id)}
           onChangePersona={(id) => void store.setPersona(id)}
           onOpenSettings={store.openSettings}
+          memoryCount={store.memory?.items.length ?? 0}
+          memoryDisabled={!current}
+          onOpenMemory={store.openMemory}
+          memoryButtonRef={memoryButtonRef}
         />
 
         <main aria-label="消息区" className="min-h-0 flex-1">
@@ -89,6 +98,21 @@ export default function App(): JSX.Element {
         />
       </div>
 
+      <MemoryDrawer
+        open={store.memoryOpen}
+        personaName={memoryPersonaName}
+        memory={store.memory}
+        error={store.memoryError}
+        onClose={() => {
+          store.closeMemory()
+          memoryButtonRef.current?.focus()
+        }}
+        onAdd={store.addMemory}
+        onUpdate={store.updateMemory}
+        onDelete={store.deleteMemory}
+        onClear={store.clearMemory}
+      />
+
       {store.settingsOpen && (
         <SettingsDialog
           profiles={profiles}
@@ -104,7 +128,7 @@ export default function App(): JSX.Element {
           onSetDefaultImageProfile={store.setActiveImageProfile}
           onTestImageConnection={store.testImageConnection}
           onListComfyCheckpoints={store.listComfyCheckpoints}
-          personas={[...store.builtinPersonas, ...(store.config?.personas ?? [])]}
+          personas={personas}
           onSavePersona={store.savePersona}
           onDeletePersona={store.deletePersona}
           onDuplicatePersona={store.duplicatePersona}
