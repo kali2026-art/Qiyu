@@ -259,4 +259,61 @@ describe('MemoryStore', () => {
       store().list({ conversationId: '../etc', personaId: null })
     ).rejects.toMatchObject({ code: 'not_found' })
   })
+
+  it('抽取结果写盘并推进游标', async () => {
+    await writeMemory(
+      'c1',
+      null,
+      [item({ id: 'm1', content: '用户喜欢喝咖啡' })],
+      'a0'
+    )
+
+    const result = await store().applyExtraction({
+      conversationId: 'c1',
+      personaId: null,
+      candidates: [
+        { kind: 'detail', content: '用户喜欢喝咖啡' },
+        { kind: 'core', content: '用户是前端工程师' }
+      ],
+      lastExtractedMessageId: 'a9'
+    })
+
+    expect(result.ok).toBe(true)
+    const after = await store().read('c1', null)
+    expect(after.memory.lastExtractedMessageId).toBe('a9')
+    expect(after.memory.items.map((entry) => entry.content)).toEqual([
+      '用户喜欢喝咖啡',
+      '用户是前端工程师'
+    ])
+  })
+
+  it('空抽取结果仍推进游标', async () => {
+    const result = await store().applyExtraction({
+      conversationId: 'c1',
+      personaId: null,
+      candidates: [],
+      lastExtractedMessageId: 'a1'
+    })
+
+    expect(result.ok).toBe(true)
+    expect(
+      (await store().read('c1', null)).memory.lastExtractedMessageId
+    ).toBe('a1')
+  })
+
+  it('记忆文件损坏时不覆盖且不推进游标', async () => {
+    const file = join(dataDir, 'memories', 'c1', '__none__.json')
+    await mkdir(dirname(file), { recursive: true })
+    await writeFile(file, '{ broken', 'utf8')
+
+    const result = await store().applyExtraction({
+      conversationId: 'c1',
+      personaId: null,
+      candidates: [{ kind: 'detail', content: '用户喜欢喝咖啡' }],
+      lastExtractedMessageId: 'a1'
+    })
+
+    expect(result.ok).toBe(false)
+    expect(await readFile(file, 'utf8')).toBe('{ broken')
+  })
 })

@@ -27,6 +27,8 @@ import {
   KeyedQueue,
   readJson
 } from '../storage/fs'
+import type { MemoryCandidate } from './extract'
+import { mergeExtractedItems } from './merge'
 import { personaKeyOf } from './persona-key'
 
 export interface MemoryStoreOptions {
@@ -38,6 +40,18 @@ export interface MemoryReadResult {
   memory: ConversationMemory
   corrupted: boolean
   exists: boolean
+}
+
+export interface ApplyExtractionInput {
+  conversationId: string
+  personaId: string | null
+  candidates: MemoryCandidate[]
+  lastExtractedMessageId: string
+}
+
+export interface ApplyExtractionResult {
+  ok: boolean
+  memory: ConversationMemory
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -207,6 +221,32 @@ export class MemoryStore {
       memory.items = []
       await this.write(memory)
       return { ok: true as const }
+    })
+  }
+
+  async applyExtraction(
+    input: ApplyExtractionInput
+  ): Promise<ApplyExtractionResult> {
+    const file = this.fileOf(input.conversationId, input.personaId)
+    return this.queue.run(file, async () => {
+      const { memory, corrupted } = await this.readAt(
+        file,
+        input.conversationId,
+        input.personaId
+      )
+      if (corrupted) return { ok: false, memory }
+
+      const merged = mergeExtractedItems({
+        items: memory.items,
+        candidates: input.candidates,
+        now: this.now(),
+        createId: this.createId
+      })
+
+      memory.items = merged.items
+      memory.lastExtractedMessageId = input.lastExtractedMessageId
+      await this.write(memory)
+      return { ok: true, memory }
     })
   }
 
