@@ -43,7 +43,7 @@ export interface IpcDeps {
   memoryStore: MemoryStore
   imagesRoot: string
   getWindow: () => BrowserWindow | null
-  onTurnComplete?: (conversationId: string) => void
+  onTurnComplete?: (conversationId: string, personaId: string | null) => void
 }
 
 interface ChatSendInput {
@@ -102,11 +102,19 @@ export function registerIpc(deps: IpcDeps): void {
   async function runStream(params: {
     conversationId: string
     messageId: string
+    personaId: string | null
     profile: ChatProfileSecret
     messages: ChatRequestMessage[]
     controller: AbortController
   }): Promise<void> {
-    const { conversationId, messageId, profile, messages, controller } = params
+    const {
+      conversationId,
+      messageId,
+      personaId,
+      profile,
+      messages,
+      controller
+    } = params
     let content = ''
 
     try {
@@ -126,7 +134,7 @@ export function registerIpc(deps: IpcDeps): void {
         error: undefined
       })
       send('chat:done', { conversationId, messageId, content })
-      onTurnComplete?.(conversationId)
+      onTurnComplete?.(conversationId, personaId)
     } catch (error) {
       const appError = mapFetchError(error)
       const status = appError.code === 'aborted' ? 'aborted' : 'error'
@@ -145,6 +153,9 @@ export function registerIpc(deps: IpcDeps): void {
         message: appError.message,
         content
       })
+      if (status === 'aborted') {
+        onTurnComplete?.(conversationId, personaId)
+      }
     } finally {
       if (activeTask?.controller === controller) activeTask = null
     }
@@ -415,6 +426,7 @@ export function registerIpc(deps: IpcDeps): void {
     void runStream({
       conversationId: input.conversationId,
       messageId: input.assistantMessageId,
+      personaId: conversation.personaId,
       profile,
       messages,
       controller

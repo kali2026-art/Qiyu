@@ -4,6 +4,7 @@ import { pathToFileURL } from 'node:url'
 import { ChatService } from './chat/service'
 import { registerIpc } from './ipc'
 import { resolveMediaPath } from './media'
+import { MemoryExtractor } from './memory/extractor'
 import { MemoryStore } from './memory/store'
 import { cleanupStaleTmp, ensureDir } from './storage/fs'
 import { ConfigStore } from './storage/config'
@@ -66,6 +67,22 @@ async function bootstrap(): Promise<void> {
   await repo.init()
 
   const memoryStore = new MemoryStore(dataDir)
+  const chatService = new ChatService()
+  const memoryExtractor = new MemoryExtractor({
+    store: memoryStore,
+    repo,
+    configStore,
+    chatService,
+    onUpdated: (conversationId, personaId) => {
+      mainWindow?.webContents.send('memory:updated', {
+        conversationId,
+        personaId
+      })
+    },
+    onError: (error) => {
+      console.error('记忆抽取失败', error)
+    }
+  })
 
   protocol.handle('media', async (request) => {
     const filePath = resolveMediaPath(request.url, {
@@ -97,11 +114,14 @@ async function bootstrap(): Promise<void> {
   registerIpc({
     configStore,
     repo,
-    chatService: new ChatService(),
+    chatService,
     stickerService: new StickerService(stickersDir, builtinStickersDir, configStore),
     memoryStore,
     imagesRoot: imagesDir,
-    getWindow: () => mainWindow
+    getWindow: () => mainWindow,
+    onTurnComplete: (conversationId, personaId) => {
+      memoryExtractor.schedule(conversationId, personaId)
+    }
   })
 
   createWindow()
