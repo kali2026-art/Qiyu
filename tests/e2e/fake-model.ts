@@ -4,9 +4,12 @@ import type { AddressInfo } from 'node:net'
 export interface FakeModelOptions {
   chunks?: string[]
   delayMs?: number
+  /** 非流式请求（记忆抽取）返回的文本，默认空数组表示没有可抽取的记忆。 */
+  completion?: string
 }
 
 export interface FakeChatRequest {
+  stream?: boolean
   messages: { role: string; content: string }[]
 }
 
@@ -17,10 +20,12 @@ export interface FakeModel {
 }
 
 const DEFAULT_CHUNKS = ['你好', '，我是', '假模型。']
+const DEFAULT_COMPLETION = '[]'
 
 export async function startFakeModel(options: FakeModelOptions = {}): Promise<FakeModel> {
   const chunks = options.chunks ?? DEFAULT_CHUNKS
   const delayMs = options.delayMs ?? 20
+  const completion = options.completion ?? DEFAULT_COMPLETION
   const requests: FakeChatRequest[] = []
 
   const server = createServer((request, response) => {
@@ -36,10 +41,22 @@ export async function startFakeModel(options: FakeModelOptions = {}): Promise<Fa
         raw += chunk
       })
       request.on('end', () => {
+        let body: FakeChatRequest = { messages: [] }
         try {
-          requests.push(JSON.parse(raw) as FakeChatRequest)
+          body = JSON.parse(raw) as FakeChatRequest
         } catch {
-          requests.push({ messages: [] })
+          // 保留空请求，便于断言异常请求
+        }
+        requests.push(body)
+
+        if (body.stream === false) {
+          response.writeHead(200, { 'Content-Type': 'application/json' })
+          response.end(
+            JSON.stringify({
+              choices: [{ message: { role: 'assistant', content: completion } }]
+            })
+          )
+          return
         }
 
         response.writeHead(200, {

@@ -6,9 +6,9 @@ import {
 } from '@playwright/test'
 import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, sep } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
-import type { Conversation } from '../../src/shared/types'
+import type { Conversation, ConversationMemory } from '../../src/shared/types'
 
 export interface LaunchedApp {
   app: ElectronApplication
@@ -125,4 +125,66 @@ export async function configureImageProfile(
 
   await dialog.getByRole('button', { name: '关闭设置' }).click()
   await expect(dialog).toBeHidden()
+}
+
+export interface MemoryFile {
+  conversationId: string
+  personaKey: string
+  path: string
+  data: ConversationMemory
+}
+
+async function collectJsonFiles(dir: string): Promise<string[]> {
+  let entries
+  try {
+    entries = await readdir(dir, { withFileTypes: true })
+  } catch {
+    return []
+  }
+
+  const files: string[] = []
+  for (const entry of entries) {
+    const full = join(dir, entry.name)
+    if (entry.isDirectory()) {
+      files.push(...(await collectJsonFiles(full)))
+    } else if (entry.name.endsWith('.json')) {
+      files.push(full)
+    }
+  }
+  return files
+}
+
+export async function readMemoryFiles(dataDir: string): Promise<MemoryFile[]> {
+  const root = join(dataDir, 'memories')
+  const files = await collectJsonFiles(root)
+
+  return Promise.all(
+    files.map(async (path) => {
+      const relative = path.slice(root.length + 1).split(sep)
+      return {
+        conversationId: relative[0],
+        personaKey: relative[1].replace(/\.json$/, ''),
+        path,
+        data: JSON.parse(await readFile(path, 'utf8')) as ConversationMemory
+      }
+    })
+  )
+}
+
+export async function waitForMemoryItems(
+  dataDir: string,
+  predicate: (file: MemoryFile) => boolean,
+  timeoutMs = 15_000
+): Promise<MemoryFile> {
+  const deadline = Date.now() + timeoutMs
+  let latest: MemoryFile[] = []
+
+  while (Date.now() < deadline) {
+    latest = await readMemoryFiles(dataDir)
+    const found = latest.find(predicate)
+    if (found) return found
+    await delay(100)
+  }
+
+  throw new Error(`等待记忆超时，最后状态：${JSON.stringify(latest)}`)
 }

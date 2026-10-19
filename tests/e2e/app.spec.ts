@@ -10,7 +10,9 @@ import {
   configureModel,
   launchApp,
   readConversations,
+  readMemoryFiles,
   waitForConversation,
+  waitForMemoryItems,
   type LaunchedApp
 } from './helpers'
 
@@ -347,8 +349,9 @@ test('切换人格后注入系统提示', async () => {
 
   expect(conversation.messages.map((message) => message.role)).not.toContain('system')
 
-  await expect.poll(() => fakeModel.requests[0]?.messages[0]?.role).toBe('system')
-  expect(fakeModel.requests[0].messages[0].content).toContain('软件工程师')
+  const chatRequest = fakeModel.requests.find((request) => request.stream !== false)
+  expect(chatRequest?.messages[0]?.role).toBe('system')
+  expect(chatRequest?.messages[0]?.content).toContain('软件工程师')
 })
 
 test('导入并发送表情包', async () => {
@@ -417,4 +420,188 @@ test('助手回复中的表情标记渲染为图片', async () => {
   await expect(assistant).toContainText('收到')
   await expect(assistant.getByRole('img', { name: '表情包 微笑' })).toHaveCount(1)
   await expect(assistant).not.toContainText('[sticker:')
+})
+
+test('对话结束后自动抽取记忆并注入下一轮', async () => {
+  const fakeModel = await startFakeModel({
+    chunks: ['记住了。'],
+    delayMs: 10,
+    completion: JSON.stringify([
+      { kind: 'core', content: '用户叫小林' },
+      { kind: 'detail', content: '正在学习 React' }
+    ])
+  })
+  fake = fakeModel
+  launched = await launchApp()
+  const { page, dataDir } = launched
+  await configureModel(page, fakeModel.baseUrl)
+
+  await page.getByLabel('新建对话').click()
+  await page
+    .getByLabel('消息输入')
+    .fill('我叫小林，最近正在学习 React，想请你帮我制定一份学习计划，最好能从基础概念开始详细讲解。')
+  await page.getByLabel('消息输入').press('Enter')
+  await expect(page.getByLabel('助手消息')).toContainText('记住了。')
+
+  const file = await waitForMemoryItems(
+    dataDir,
+    (item) => item.personaKey === '__none__' && item.data.items.length === 2
+  )
+
+  expect(file.data).toMatchObject({ personaId: null })
+  expect(file.data.items).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({ kind: 'core', content: '用户叫小林', source: 'auto' }),
+      expect.objectContaining({ kind: 'detail', content: '正在学习 React', source: 'auto' })
+    ])
+  )
+  expect(file.data.items.every((item) => item.enabled)).toBe(true)
+
+  await page.getByLabel('消息输入').fill('接着讲')
+  await page.getByLabel('消息输入').press('Enter')
+
+  await expect
+    .poll(() => fakeModel.requests.filter((request) => request.stream !== false).length)
+    .toBeGreaterThanOrEqual(2)
+
+  const chatRequests = fakeModel.requests.filter((request) => request.stream !== false)
+  const second = chatRequests[1]
+  expect(second.messages[0]?.role).toBe('system')
+  expect(second.messages[0]?.content).toContain('用户叫小林')
+  expect(second.messages[0]?.content).toContain('正在学习 React')
+
+  await launched.app.close()
+  launched = await launchApp(dataDir)
+
+  await launched.page.getByLabel('打开记忆').click()
+  const drawer = launched.page.getByRole('dialog', {
+    name: '本会话当前人格的记忆'
+  })
+  await expect(drawer.getByText('用户叫小林', { exact: true })).toBeVisible()
+  await expect(drawer.getByText('正在学习 React', { exact: true })).toBeVisible()
+})
+
+test('记忆按人格隔离', async () => {
+  const fakeModel = await startFakeModel({
+    chunks: ['好的。'],
+    delayMs: 10,
+    completion: JSON.stringify([{ kind: 'core', content: '偏好 TypeScript' }])
+  })
+  fake = fakeModel
+  launched = await launchApp()
+  const { page, dataDir } = launched
+  await configureModel(page, fakeModel.baseUrl)
+
+  await page.getByLabel('新建对话').click()
+  await page.getByLabel('选择人格').selectOption({ label: '编程搭子' })
+  await expect(page.getByLabel('选择人格')).toHaveValue('builtin:coder')
+
+  await page
+    .getByLabel('消息输入')
+    .fill('我在项目里只用 TypeScript，请记住这个偏好，后面都用 TS 回答我。')
+  await page.getByLabel('消息输入').press('Enter')
+  await expect(page.getByLabel('助手消息')).toContainText('好的。')
+
+  await waitForMemoryItems(
+    dataDir,
+    (item) => item.personaKey === 'builtin_3a_coder' && item.data.items.length === 1
+  )
+
+  await page.getByLabel('选择人格').selectOption({ label: '文字编辑' })
+  await expect(page.getByLabel('选择人格')).toHaveValue('builtin:writer')
+
+  await page.getByLabel('打开记忆').click()
+  const drawer = page.getByRole('dialog', { name: '本会话当前人格的记忆' })
+  await expect(
+    drawer.getByText('每轮对话结束后，值得留下的内容会自动整理到这里。')
+  ).toBeVisible()
+  await drawer.getByLabel('关闭记忆').click()
+
+  await page
+    .getByLabel('消息输入')
+    .fill('请帮我把这段话改得更简洁一些，原文是：今天天气非常好，我们一起去公园散步吧，希望改完之后更通顺。')
+  await page.getByLabel('消息输入').press('Enter')
+  await expect(page.getByLabel('助手消息').last()).toContainText('好的。')
+
+  await waitForMemoryItems(
+    dataDir,
+    (item) => item.personaKey === 'builtin_3a_writer' && item.data.items.length === 1
+  )
+
+  const files = await readMemoryFiles(dataDir)
+  const coder = files.find((item) => item.personaKey === 'builtin_3a_coder')
+  expect(coder?.data.items).toHaveLength(1)
+  expect(files.every((item) => item.conversationId)).toBe(true)
+})
+
+test('手动添加、编辑、停用、删除与清空记忆', async () => {
+  const fakeModel = await startFakeModel({ chunks: ['收到。'], delayMs: 10 })
+  fake = fakeModel
+  launched = await launchApp()
+  const { page } = launched
+  await configureModel(page, fakeModel.baseUrl)
+
+  await page.getByLabel('新建对话').click()
+  await page.getByLabel('打开记忆').click()
+  const drawer = page.getByRole('dialog', { name: '本会话当前人格的记忆' })
+  await expect(drawer).toBeVisible()
+
+  await drawer.getByLabel('添加一条记忆').fill('我住在杭州')
+  await drawer.getByRole('button', { name: '添加', exact: true }).click()
+  await expect(drawer.getByText('我住在杭州', { exact: true })).toBeVisible()
+  await expect(drawer.getByText('手动添加', { exact: true })).toBeVisible()
+
+  await drawer.getByLabel('编辑记忆：我住在杭州').click()
+  await drawer.getByLabel('编辑记忆内容').fill('我住在杭州西湖区')
+  await drawer.getByRole('button', { name: '保存', exact: true }).click()
+  await expect(drawer.getByText('我住在杭州西湖区', { exact: true })).toBeVisible()
+
+  await drawer.getByLabel('停用记忆：我住在杭州西湖区').click()
+  await expect(drawer.getByLabel('启用记忆：我住在杭州西湖区')).toBeVisible()
+
+  await drawer.getByLabel('删除记忆：我住在杭州西湖区').click()
+  await expect(drawer.getByText('我住在杭州西湖区', { exact: true })).toHaveCount(0)
+
+  await drawer.getByLabel('添加一条记忆').fill('第二条记忆')
+  await drawer.getByRole('button', { name: '添加', exact: true }).click()
+  await expect(drawer.getByText('第二条记忆', { exact: true })).toBeVisible()
+
+  await drawer.getByRole('button', { name: '清空记忆' }).click()
+  await drawer.getByRole('button', { name: '确认清空' }).click()
+  await expect(
+    drawer.getByText('每轮对话结束后，值得留下的内容会自动整理到这里。')
+  ).toBeVisible()
+})
+
+test('删除会话同时删除记忆目录', async () => {
+  const fakeModel = await startFakeModel({ chunks: ['收到。'], delayMs: 10 })
+  fake = fakeModel
+  launched = await launchApp()
+  const { page, dataDir } = launched
+  await configureModel(page, fakeModel.baseUrl)
+
+  await page.getByLabel('新建对话').click()
+  await page.getByLabel('消息输入').fill('记忆目录测试')
+  await page.getByLabel('消息输入').press('Enter')
+  await expect(page.getByLabel('助手消息')).toContainText('收到。')
+
+  const conversation = await waitForConversation(dataDir, (item) =>
+    item.messages.some((message) => message.role === 'user' && message.content === '记忆目录测试')
+  )
+  await mkdir(join(dataDir, 'memories', conversation.id), { recursive: true })
+
+  page.on('dialog', (dialog) => void dialog.accept())
+  await page.getByLabel('会话操作：记忆目录测试').click()
+  await page.getByRole('button', { name: '删除', exact: true }).click()
+
+  await expect
+    .poll(
+      async () =>
+        stat(join(dataDir, 'memories', conversation.id)).then(
+          () => true,
+          () => false
+        ),
+      { timeout: 10_000 }
+    )
+    .toBe(false)
 })
