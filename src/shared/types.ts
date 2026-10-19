@@ -75,6 +75,45 @@ export interface MemoryItemInput {
 export const MEMORY_LIMITS = { core: 60, detail: 300 } as const
 export const MEMORY_INJECT_TOKENS = { core: 1200, detail: 800 } as const
 
+export const MEMORY_CONTENT_LIMITS = { core: 120, detail: 200 } as const
+
+export interface MemoryLimits {
+  core: number
+  detail: number
+}
+
+export interface MemoryQuery {
+  conversationId: string
+  personaId: string | null
+}
+
+export interface MemoryListResult {
+  items: MemoryItem[]
+  limits: MemoryLimits
+  corrupted: boolean
+}
+
+export interface MemoryMutationResult {
+  ok: boolean
+  item?: MemoryItem
+  message?: string
+}
+
+export interface MemoryAddInput extends MemoryQuery {
+  kind: MemoryKind
+  content: string
+}
+
+export interface MemoryUpdateInput extends MemoryQuery {
+  item: MemoryItemInput & { id: string }
+}
+
+export interface MemoryDeleteInput extends MemoryQuery {
+  id: string
+}
+
+export type MemoryUpdatedPayload = MemoryQuery
+
 export interface ModelProfile {
   id: string
   name: string
