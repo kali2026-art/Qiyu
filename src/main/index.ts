@@ -6,8 +6,9 @@ import { registerIpc } from './ipc'
 import { resolveMediaPath } from './media'
 import { exportMemoryArchive } from './memory/archive'
 import { MemoryExtractor } from './memory/extractor'
+import { rebuildMemoryIndex } from './memory/rebuild'
 import { MemoryStore } from './memory/store'
-import type { MemoryArchiveResult } from '../shared/types'
+import type { MemoryArchiveResult, MemoryRebuildResult } from '../shared/types'
 import { cleanupStaleTmp, ensureDir } from './storage/fs'
 import { ConfigStore } from './storage/config'
 import { ConversationRepo } from './storage/conversations'
@@ -72,6 +73,8 @@ async function bootstrap(): Promise<void> {
   const chatService = new ChatService()
   const exportArchive = (): Promise<MemoryArchiveResult> =>
     exportMemoryArchive({ dataDir, memoryStore, repo, configStore })
+  const rebuildIndex = (): Promise<MemoryRebuildResult> =>
+    rebuildMemoryIndex({ dataDir, memoryStore, repo, configStore })
   const memoryExtractor = new MemoryExtractor({
     store: memoryStore,
     repo,
@@ -129,6 +132,7 @@ async function bootstrap(): Promise<void> {
     imagesRoot: imagesDir,
     getWindow: () => mainWindow,
     exportArchive,
+    rebuildIndex,
     onTurnComplete: (conversationId, personaId) => {
       memoryExtractor.schedule(conversationId, personaId)
     }

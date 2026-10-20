@@ -12,6 +12,7 @@ import type {
   MemoryArchiveResult,
   MemoryDeleteInput,
   MemoryQuery,
+  MemoryRebuildResult,
   MemoryUpdateInput,
   ModelProfileInput,
   PersonaInput,
@@ -51,6 +52,7 @@ export interface IpcDeps {
   imagesRoot: string
   getWindow: () => BrowserWindow | null
   exportArchive: () => Promise<MemoryArchiveResult>
+  rebuildIndex: () => Promise<MemoryRebuildResult>
   onTurnComplete?: (conversationId: string, personaId: string | null) => void
 }
 
@@ -77,6 +79,7 @@ export function registerIpc(deps: IpcDeps): void {
     imagesRoot,
     getWindow,
     exportArchive,
+    rebuildIndex,
     onTurnComplete
   } = deps
   let activeTask: ActiveTask | null = null
@@ -384,6 +387,7 @@ export function registerIpc(deps: IpcDeps): void {
     memoryHandlers.clear(input)
   )
   ipcMain.handle('memory:exportArchive', () => exportArchive())
+  ipcMain.handle('memory:rebuildIndex', () => rebuildIndex())
 
   ipcMain.handle('chat:send', async (_event, input: ChatSendInput) => {
     if (activeTask || imageService.isBusy()) {

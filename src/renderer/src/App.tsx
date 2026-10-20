@@ -113,6 +113,7 @@ export default function App(): JSX.Element {
         onDelete={store.deleteMemory}
         onClear={store.clearMemory}
         onExport={store.exportArchive}
+        onRebuild={store.rebuildIndex}
       />
 
       {store.settingsOpen && (

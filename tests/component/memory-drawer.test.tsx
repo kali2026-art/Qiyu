@@ -43,6 +43,7 @@ function setup(overrides: Partial<ComponentProps<typeof MemoryDrawer>> = {}) {
     onDelete: vi.fn(async () => {}),
     onClear: vi.fn(async () => {}),
     onExport: vi.fn(async () => '已导出 1 条记忆到 /tmp/memory-archive'),
+    onRebuild: vi.fn(async () => '已按档案同步：新增 1 · 更新 0 · 删除 0'),
     ...overrides
   }
   render(<MemoryDrawer {...props} />)
@@ -141,6 +142,20 @@ describe('MemoryDrawer', () => {
     await waitFor(() => expect(props.onExport).toHaveBeenCalledTimes(1))
     expect(
       await screen.findByText('已导出 1 条记忆到 /tmp/memory-archive')
+    ).not.toBeNull()
+  })
+
+  it('重建索引需要二次确认并展示同步结果', async () => {
+    const user = userEvent.setup()
+    const props = setup()
+
+    await user.click(screen.getByRole('button', { name: '重建索引' }))
+    expect(props.onRebuild).not.toHaveBeenCalled()
+
+    await user.click(screen.getByRole('button', { name: '确认重建' }))
+    await waitFor(() => expect(props.onRebuild).toHaveBeenCalledTimes(1))
+    expect(
+      await screen.findByText('已按档案同步：新增 1 · 更新 0 · 删除 0')
     ).not.toBeNull()
   })
 

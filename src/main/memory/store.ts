@@ -17,7 +17,9 @@ import type {
 import { MEMORY_LIMITS } from '../../shared/types'
 import {
   DEFAULT_MEMORY_META,
-  resolveMemoryCategory
+  resolveMemoryCategory,
+  type MemoryDomainId,
+  type MemorySubcategoryId
 } from '../../shared/memory-taxonomy'
 import {
   clampMemoryNumber,
@@ -48,6 +50,7 @@ import {
   type EpisodeDraft
 } from './episode'
 import { KG_MAX_WEIGHT, mergeTriples, type TripleDraft } from './knowledge'
+import { HABIT_CONTENT_PREFIX, HABIT_MEMORY_WEIGHT } from './habits'
 import { mergeExtractedItems, rebalanceTiers } from './merge'
 import { personaKeyOf } from './persona-key'
 import { JACCARD_MERGE_THRESHOLD, jaccardSimilarity } from './score'
@@ -114,6 +117,35 @@ export interface NoteActiveRecallInput {
   conversationId: string
   personaId: string | null
   turn: number
+}
+
+export interface ArchiveSnapshotEntry {
+  kind: MemoryKind
+  content: string
+  domain?: MemoryDomainId
+  subcategory?: MemorySubcategoryId
+  sensitivity?: 'avoid'
+}
+
+export interface ApplyArchiveSnapshotInput {
+  conversationId: string
+  personaId: string | null
+  entries: ArchiveSnapshotEntry[]
+}
+
+export interface ApplyArchiveSnapshotResult {
+  ok: boolean
+  added: number
+  updated: number
+  removed: number
+  skipped: number
+  changed: boolean
+}
+
+export interface ApplyHabitsInput {
+  conversationId: string
+  personaId: string | null
+  habits: string[]
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -639,6 +671,165 @@ export class MemoryStore {
       memory.lastActiveRecallTurn = input.turn
       await this.write(memory)
       return { ok: true }
+    })
+  }
+
+  /**
+   * 用 Markdown 档案里的条目覆盖某个记忆文件。
+   * 只处理启用且未退役的条目：档案里没有的删除，类型变化的重排，档案新增的写入。
+   */
+  async applyArchiveSnapshot(
+    input: ApplyArchiveSnapshotInput
+  ): Promise<ApplyArchiveSnapshotResult> {
+    const file = this.fileOf(input.conversationId, input.personaId)
+    return this.queue.run(file, async () => {
+      const { memory, corrupted } = await this.readAt(
+        file,
+        input.conversationId,
+        input.personaId
+      )
+      if (corrupted) {
+        return {
+          ok: false,
+          added: 0,
+          updated: 0,
+          removed: 0,
+          skipped: input.entries.length,
+          changed: false
+        }
+      }
+
+      const desired = new Map<string, ArchiveSnapshotEntry>()
+      let skipped = 0
+      for (const entry of input.entries) {
+        const content = normalizeMemoryContent(entry.content)
+        if (!content) {
+          skipped += 1
+          continue
+        }
+        desired.set(content.toLowerCase(), { ...entry, content })
+      }
+
+      const now = this.now()
+      const survivors: MemoryItem[] = []
+      const matched = new Set<string>()
+      let updated = 0
+      let removed = 0
+
+      for (const item of memory.items) {
+        if (!item.enabled || item.status === 'retired') {
+          survivors.push(item)
+          continue
+        }
+        const key = item.content.toLowerCase()
+        const target = desired.get(key)
+        if (!target) {
+          removed += 1
+          continue
+        }
+        matched.add(key)
+        survivors.push(item)
+      }
+
+      for (const item of survivors) {
+        if (!item.enabled || item.status === 'retired') continue
+        const target = desired.get(item.content.toLowerCase())
+        if (!target || target.kind === item.kind) continue
+        if (countOfKind(survivors, target.kind) >= MEMORY_LIMITS[target.kind]) {
+          skipped += 1
+          continue
+        }
+        item.kind = target.kind
+        item.updatedAt = now
+        updated += 1
+      }
+
+      let added = 0
+      for (const [key, target] of desired) {
+        if (matched.has(key)) continue
+        if (countOfKind(survivors, target.kind) >= MEMORY_LIMITS[target.kind]) {
+          skipped += 1
+          continue
+        }
+        const category = resolveMemoryCategory(target.domain, target.subcategory)
+        survivors.push({
+          id: this.createId(),
+          kind: target.kind,
+          content: target.content,
+          source: 'manual',
+          enabled: true,
+          ...(category ?? {}),
+          ...(target.sensitivity === 'avoid'
+            ? { sensitivity: 'avoid' as const }
+            : {}),
+          weight: DEFAULT_MEMORY_META.weight,
+          confidence: 1,
+          selfRelevance: DEFAULT_MEMORY_META.selfRelevance,
+          createdAt: now,
+          updatedAt: now
+        })
+        added += 1
+      }
+
+      const changed = added + updated + removed > 0
+      if (changed) {
+        memory.items = survivors
+        await this.write(memory)
+      }
+      return { ok: true, added, updated, removed, skipped, changed }
+    })
+  }
+
+  /** 用新检测到的习惯替换旧的「习惯观察」条目，避免重复堆积。 */
+  async applyHabits(
+    input: ApplyHabitsInput
+  ): Promise<{ ok: boolean; changed: boolean }> {
+    const file = this.fileOf(input.conversationId, input.personaId)
+    return this.queue.run(file, async () => {
+      const { memory, corrupted } = await this.readAt(
+        file,
+        input.conversationId,
+        input.personaId
+      )
+      if (corrupted) return { ok: false, changed: false }
+      if (input.habits.length === 0) return { ok: true, changed: false }
+
+      const now = this.now()
+      const previousCount = memory.items.length
+      memory.items = memory.items.filter(
+        (item) => !item.content.startsWith(HABIT_CONTENT_PREFIX)
+      )
+
+      let changed = memory.items.length !== previousCount
+      for (const habit of input.habits) {
+        const content = normalizeMemoryContent(habit)
+        if (!content) continue
+        if (memoryContentError('detail', content)) continue
+        if (memory.items.some((item) => item.content === content)) continue
+        if (countOfKind(memory.items, 'detail') >= MEMORY_LIMITS.detail) {
+          const index = findEvictionIndex(memory.items, 'detail')
+          if (index === -1) break
+          memory.items.splice(index, 1)
+        }
+        memory.items.push({
+          id: this.createId(),
+          kind: 'detail',
+          content,
+          source: 'auto',
+          enabled: true,
+          domain: 'daily',
+          subcategory: 'routines',
+          weight: HABIT_MEMORY_WEIGHT,
+          confidence: 1,
+          selfRelevance: DEFAULT_MEMORY_META.selfRelevance,
+          createdAt: now,
+          updatedAt: now
+        })
+        changed = true
+      }
+
+      if (changed) await this.write(memory)
+      return { ok: true, changed }
     })
   }
 

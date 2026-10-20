@@ -5,6 +5,7 @@ import type {
   ApplyContradictionsInput,
   ApplyEpisodeInput,
   ApplyExtractionInput,
+  ApplyHabitsInput,
   ApplyTriplesInput
 } from '../../src/main/memory/store'
 import type {
@@ -236,6 +237,31 @@ function createHarness(
       }
       memories.set(key, memory)
       return { ok: true }
+    }),
+    applyHabits: vi.fn(async (input: ApplyHabitsInput) => {
+      const key = keyOf(input.conversationId, input.personaId)
+      const existing = memories.get(key)
+      if (!existing) return { ok: true, changed: false }
+
+      const kept = existing.items.filter(
+        (item) => !item.content.startsWith('习惯观察：')
+      )
+      const added = input.habits
+        .filter((habit) => !kept.some((item) => item.content === habit))
+        .map((habit, index) => ({
+          id: `habit-${index}`,
+          kind: 'detail' as const,
+          content: habit,
+          source: 'auto' as const,
+          enabled: true,
+          createdAt: 1,
+          updatedAt: 1
+        }))
+      const changed = kept.length !== existing.items.length || added.length > 0
+      if (changed) {
+        memories.set(key, { ...existing, items: [...kept, ...added] })
+      }
+      return { ok: true, changed }
     })
   }
 

@@ -150,6 +150,17 @@ export interface MemoryArchiveResult {
   exportedAt: number
 }
 
+export interface MemoryRebuildResult {
+  ok: boolean
+  dir: string
+  added: number
+  updated: number
+  removed: number
+  skipped: number
+  filesChanged: number
+  message?: string
+}
+
 export interface MemoryAddInput extends MemoryQuery {
   kind: MemoryKind
   content: string
@@ -400,5 +411,6 @@ export interface AppApi {
   clearMemory(input: MemoryQuery): Promise<{ ok: true }>
   onMemoryUpdated(cb: (payload: MemoryUpdatedPayload) => void): () => void
   exportMemoryArchive(): Promise<MemoryArchiveResult>
+  rebuildMemoryIndex(): Promise<MemoryRebuildResult>
   revealImage(conversationId: string, file: string): Promise<{ ok: true }>
 }

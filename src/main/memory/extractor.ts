@@ -37,6 +37,7 @@ import {
   KG_EXTRACTION_MAX_FACTS,
   parseTripleOutput
 } from './knowledge'
+import { detectHabits, shouldDetectHabits } from './habits'
 import type { MemoryStore } from './store'
 
 export interface MemoryExtractorDeps {
@@ -48,6 +49,7 @@ export interface MemoryExtractorDeps {
     | 'applyContradictions'
     | 'applyEpisode'
     | 'applyTriples'
+    | 'applyHabits'
   >
   repo: Pick<ConversationRepo, 'get'>
   configStore: Pick<ConfigStore, 'getProfileSecret'>
@@ -189,6 +191,12 @@ export class MemoryExtractor {
       result.memory,
       completed,
       profile
+    )
+    await this.detectHabits(
+      conversationId,
+      personaId,
+      conversation.messages,
+      completed
     )
 
     if (!this.deps.onArchive) return
@@ -348,6 +356,30 @@ export class MemoryExtractor {
         personaId,
         triples
       })
+    } catch (error) {
+      this.deps.onError?.(error)
+    }
+  }
+
+  /** 习惯检测：每 30 轮统计一次用户发消息的时间分布，结果写成可注入的细节记忆。 */
+  private async detectHabits(
+    conversationId: string,
+    personaId: string | null,
+    messages: ChatMessage[],
+    completed: number
+  ): Promise<void> {
+    if (!shouldDetectHabits(completed)) return
+
+    const habits = detectHabits(messages)
+    if (habits.length === 0) return
+
+    try {
+      const result = await this.deps.store.applyHabits({
+        conversationId,
+        personaId,
+        habits
+      })
+      if (result.changed) this.deps.onUpdated?.(conversationId, personaId)
     } catch (error) {
       this.deps.onError?.(error)
     }

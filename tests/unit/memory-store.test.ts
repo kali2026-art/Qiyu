@@ -647,6 +647,157 @@ describe('MemoryStore', () => {
     expect(memory.lastActiveRecallTurn).toBe(9)
   })
 
+  it('applyArchiveSnapshot 删除档案里缺失的条目，保留禁用与退役条目', async () => {
+    await writeMemory('c1', null, [
+      item({ id: 'core-1', kind: 'core', content: '用户叫小林' }),
+      item({ id: 'detail-1', content: '用户喜欢喝咖啡' }),
+      item({ id: 'disabled-1', content: '用户不吃香菜', enabled: false }),
+      item({ id: 'retired-1', content: '用户曾住在上海', status: 'retired' })
+    ])
+    const s = store()
+
+    const result = await s.applyArchiveSnapshot({
+      conversationId: 'c1',
+      personaId: null,
+      entries: [
+        { kind: 'core', content: '用户叫小林' },
+        {
+          kind: 'detail',
+          content: '用户养了一只猫',
+          domain: 'daily',
+          subcategory: 'routines',
+          sensitivity: 'avoid'
+        }
+      ]
+    })
+
+    expect(result).toEqual({
+      ok: true,
+      added: 1,
+      updated: 0,
+      removed: 1,
+      skipped: 0,
+      changed: true
+    })
+
+    const { memory } = await s.read('c1', null)
+    expect(memory.items.map((entry) => entry.content)).toEqual([
+      '用户叫小林',
+      '用户不吃香菜',
+      '用户曾住在上海',
+      '用户养了一只猫'
+    ])
+    expect(memory.items[3]).toMatchObject({
+      kind: 'detail',
+      source: 'manual',
+      enabled: true,
+      domain: 'daily',
+      subcategory: 'routines',
+      sensitivity: 'avoid',
+      confidence: 1
+    })
+  })
+
+  it('applyArchiveSnapshot 按档案把条目升级为核心记忆', async () => {
+    await writeMemory('c1', null, [
+      item({ id: 'detail-1', content: '用户叫小林' })
+    ])
+    const s = store()
+
+    const result = await s.applyArchiveSnapshot({
+      conversationId: 'c1',
+      personaId: null,
+      entries: [{ kind: 'core', content: '用户叫小林' }]
+    })
+
+    expect(result).toMatchObject({
+      ok: true,
+      added: 0,
+      updated: 1,
+      removed: 0,
+      skipped: 0,
+      changed: true
+    })
+
+    const { memory } = await s.read('c1', null)
+    expect(memory.items[0].kind).toBe('core')
+  })
+
+  it('applyArchiveSnapshot 内容完全一致时不写盘', async () => {
+    await writeMemory('c1', null, [
+      item({ id: 'core-1', kind: 'core', content: '用户叫小林' })
+    ])
+
+    const result = await store().applyArchiveSnapshot({
+      conversationId: 'c1',
+      personaId: null,
+      entries: [{ kind: 'core', content: '用户叫小林' }]
+    })
+
+    expect(result).toEqual({
+      ok: true,
+      added: 0,
+      updated: 0,
+      removed: 0,
+      skipped: 0,
+      changed: false
+    })
+  })
+
+  it('applyHabits 替换旧习惯并写入日常习惯分类', async () => {
+    await writeMemory('c1', null, [
+      item({
+        id: 'h1',
+        content: '习惯观察：用户常在深夜 0–5 点发消息（9/12）。'
+      }),
+      item({ id: 'keep', content: '用户喜欢喝咖啡' })
+    ])
+    const s = store()
+
+    const result = await s.applyHabits({
+      conversationId: 'c1',
+      personaId: null,
+      habits: ['习惯观察：用户常在晚上 18–23 点发消息（10/12）。']
+    })
+
+    expect(result).toEqual({ ok: true, changed: true })
+
+    const { memory } = await s.read('c1', null)
+    expect(memory.items.map((entry) => entry.content)).toEqual([
+      '用户喜欢喝咖啡',
+      '习惯观察：用户常在晚上 18–23 点发消息（10/12）。'
+    ])
+    expect(memory.items[1]).toMatchObject({
+      kind: 'detail',
+      source: 'auto',
+      enabled: true,
+      domain: 'daily',
+      subcategory: 'routines',
+      confidence: 1,
+      weight: 2.5
+    })
+  })
+
+  it('applyHabits 收到空列表时保留旧习惯', async () => {
+    await writeMemory('c1', null, [
+      item({
+        id: 'h1',
+        content: '习惯观察：用户常在深夜 0–5 点发消息（9/12）。'
+      })
+    ])
+
+    const result = await store().applyHabits({
+      conversationId: 'c1',
+      personaId: null,
+      habits: []
+    })
+
+    expect(result).toEqual({ ok: true, changed: false })
+
+    const { memory } = await store().read('c1', null)
+    expect(memory.items).toHaveLength(1)
+  })
+
   it('读取时丢弃非法的情节与三元组条目', async () => {
     const file = join(
       dataDir,

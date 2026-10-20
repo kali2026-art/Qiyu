@@ -25,6 +25,7 @@ export interface MemoryDrawerProps {
   onDelete: (id: string) => Promise<void>
   onClear: () => Promise<void>
   onExport: () => Promise<string>
+  onRebuild: () => Promise<string>
 }
 
 const GROUP_ORDER: MemoryKind[] = ['core', 'detail']
@@ -39,7 +40,8 @@ export default function MemoryDrawer({
   onUpdate,
   onDelete,
   onClear,
-  onExport
+  onExport,
+  onRebuild
 }: MemoryDrawerProps): JSX.Element | null {
   const closeRef = useRef<HTMLButtonElement | null>(null)
   const scrollRef = useRef<HTMLDivElement | null>(null)
@@ -51,17 +53,30 @@ export default function MemoryDrawer({
   const [editKind, setEditKind] = useState<MemoryKind>('core')
   const [editError, setEditError] = useState<string | null>(null)
   const [confirmClear, setConfirmClear] = useState(false)
+  const [confirmRebuild, setConfirmRebuild] = useState(false)
   const [exporting, setExporting] = useState(false)
-  const [exportStatus, setExportStatus] = useState<string | null>(null)
+  const [rebuilding, setRebuilding] = useState(false)
+  const [archiveStatus, setArchiveStatus] = useState<string | null>(null)
 
   async function handleExport(): Promise<void> {
     if (exporting) return
     setExporting(true)
-    setExportStatus(null)
+    setArchiveStatus(null)
     try {
-      setExportStatus(await onExport())
+      setArchiveStatus(await onExport())
     } finally {
       setExporting(false)
+    }
+  }
+
+  async function handleRebuild(): Promise<void> {
+    if (rebuilding) return
+    setRebuilding(true)
+    setArchiveStatus(null)
+    try {
+      setArchiveStatus(await onRebuild())
+    } finally {
+      setRebuilding(false)
     }
   }
 
@@ -88,8 +103,10 @@ export default function MemoryDrawer({
     setEditingId(null)
     setEditError(null)
     setConfirmClear(false)
+    setConfirmRebuild(false)
     setExporting(false)
-    setExportStatus(null)
+    setRebuilding(false)
+    setArchiveStatus(null)
   }, [open])
 
   if (!open) return null
@@ -396,10 +413,40 @@ export default function MemoryDrawer({
                   </button>
                 </span>
               </>
+            ) : confirmRebuild ? (
+              <>
+                <span>用 Markdown 档案覆盖全部记忆？</span>
+                <span className="flex gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setConfirmRebuild(false)
+                      void handleRebuild()
+                    }}
+                    className="text-accent"
+                  >
+                    确认重建
+                  </button>
+                  <button type="button" onClick={() => setConfirmRebuild(false)}>
+                    取消
+                  </button>
+                </span>
+              </>
             ) : (
               <>
                 <span>只影响当前人格</span>
                 <span className="flex items-center gap-3">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setConfirmRebuild(true)
+                      setArchiveStatus(null)
+                    }}
+                    disabled={rebuilding}
+                    className="text-ink-secondary hover:text-ink-primary disabled:opacity-40"
+                  >
+                    重建索引
+                  </button>
                   <button
                     type="button"
                     onClick={() => void handleExport()}
@@ -420,7 +467,7 @@ export default function MemoryDrawer({
               </>
             )}
           </div>
-          {exportStatus && <p className="mt-1 text-ink-secondary">{exportStatus}</p>}
+          {archiveStatus && <p className="mt-1 text-ink-secondary">{archiveStatus}</p>}
           <p className="mt-1">
             记忆只属于当前会话的当前人格，最长保留 60 条核心与 300 条细节。
           </p>
