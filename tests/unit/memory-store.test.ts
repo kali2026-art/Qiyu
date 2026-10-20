@@ -254,6 +254,76 @@ describe('MemoryStore', () => {
     })
   })
 
+  it('读取时保留合法分类，非法分类降级为未分类', async () => {
+    await writeMemory('c1', null, [
+      item({ id: 'm1', domain: 'identity', subcategory: 'basic_profile' }),
+      item({ id: 'm2', content: '用户住在杭州', domain: 'identity', subcategory: 'now' })
+    ])
+
+    const result = await store().list({ conversationId: 'c1', personaId: null })
+    expect(result.items.find((entry) => entry.id === 'm1')).toMatchObject({
+      domain: 'identity',
+      subcategory: 'basic_profile'
+    })
+    const fallback = result.items.find((entry) => entry.id === 'm2')
+    expect(fallback?.domain).toBeUndefined()
+    expect(fallback?.subcategory).toBeUndefined()
+  })
+
+  it('读取时清洗非法元数据并保留合法字段', async () => {
+    await writeMemory('c1', null, [
+      item({
+        id: 'm1',
+        weight: 99,
+        confidence: 2,
+        selfRelevance: -1,
+        emotionalIntensity: 0.5,
+        triggers: [' 咖啡 ', '咖啡', ''],
+        sourceTurnIndex: 3.7
+      }),
+      item({
+        id: 'm2',
+        content: '用户住在杭州',
+        weight: 'heavy' as unknown as number
+      })
+    ])
+
+    const result = await store().list({ conversationId: 'c1', personaId: null })
+    expect(result.items.find((entry) => entry.id === 'm1')).toMatchObject({
+      weight: 20,
+      confidence: 1,
+      selfRelevance: 0,
+      emotionalIntensity: 0.5,
+      triggers: ['咖啡'],
+      sourceTurnIndex: 3
+    })
+    expect(
+      result.items.find((entry) => entry.id === 'm2')?.weight
+    ).toBeUndefined()
+  })
+
+  it('readAll 聚合全部会话并标记损坏文件', async () => {
+    await writeMemory('c1', null, [
+      item({ id: 'm1', domain: 'identity', subcategory: 'basic_profile' })
+    ])
+    await writeMemory('c2', 'builtin:coder', [item({ id: 'm2' })])
+    const broken = join(dataDir, 'memories', 'c3', 'broken.json')
+    await mkdir(dirname(broken), { recursive: true })
+    await writeFile(broken, '{ broken', 'utf8')
+
+    const entries = await store().readAll()
+
+    expect(entries).toHaveLength(3)
+    expect(entries.find((entry) => entry.conversationId === 'c1')?.memory.items[0])
+      .toMatchObject({ domain: 'identity', subcategory: 'basic_profile' })
+    expect(
+      entries.find((entry) => entry.conversationId === 'c2')?.memory.personaId
+    ).toBe('builtin:coder')
+    expect(
+      entries.find((entry) => entry.conversationId === 'c3')?.corrupted
+    ).toBe(true)
+  })
+
   it('非法会话 ID 抛出 not_found', async () => {
     await expect(
       store().list({ conversationId: '../etc', personaId: null })
@@ -315,5 +385,137 @@ describe('MemoryStore', () => {
 
     expect(result.ok).toBe(false)
     expect(await readFile(file, 'utf8')).toBe('{ broken')
+  })
+
+  it('更新可以设置与恢复 avoid 标记且不推进 updatedAt', async () => {
+    await writeMemory('c1', null, [item({ id: 'm1', updatedAt: 10 })])
+    const s = store()
+
+    const avoided = await s.update({
+      conversationId: 'c1',
+      personaId: null,
+      item: {
+        id: 'm1',
+        kind: 'detail',
+        content: '用户喜欢喝咖啡',
+        sensitivity: 'avoid'
+      }
+    })
+    expect(avoided.item?.sensitivity).toBe('avoid')
+    expect(avoided.item?.updatedAt).toBe(10)
+
+    const restored = await s.update({
+      conversationId: 'c1',
+      personaId: null,
+      item: {
+        id: 'm1',
+        kind: 'detail',
+        content: '用户喜欢喝咖啡',
+        sensitivity: 'normal'
+      }
+    })
+    expect(restored.item?.sensitivity).toBeUndefined()
+  })
+
+  it('读取时保留 avoid、整合层与显式退役等合法标记', async () => {
+    await writeMemory('c1', null, [
+      item({
+        id: 'm1',
+        sensitivity: 'avoid',
+        status: 'retired'
+      }),
+      item({
+        id: 'm2',
+        content: '用户偏好简洁的工具',
+        factLayer: 'consolidated',
+        derivedFrom: ['m1', 'm3'],
+        sensitivity: 'sometimes' as unknown as 'avoid',
+        status: 'archived' as unknown as 'retired'
+      })
+    ])
+
+    const result = await store().list({ conversationId: 'c1', personaId: null })
+    expect(result.items.find((entry) => entry.id === 'm1')).toMatchObject({
+      sensitivity: 'avoid',
+      status: 'retired'
+    })
+    const insight = result.items.find((entry) => entry.id === 'm2')
+    expect(insight).toMatchObject({
+      factLayer: 'consolidated',
+      derivedFrom: ['m1', 'm3']
+    })
+    expect(insight?.sensitivity).toBeUndefined()
+    expect(insight?.status).toBeUndefined()
+  })
+
+  it('整合洞察写入核心层并推进整合游标', async () => {
+    await writeMemory('c1', null, [item({ id: 'm1' })])
+    const s = store()
+
+    const result = await s.applyConsolidation({
+      conversationId: 'c1',
+      personaId: null,
+      insights: [
+        { content: '用户整体偏好简洁高效的工具', triggers: ['偏好'] }
+      ],
+      derivedFrom: ['m1'],
+      turn: 30
+    })
+
+    expect(result.ok).toBe(true)
+    const after = await s.read('c1', null)
+    expect(after.memory.lastConsolidatedTurn).toBe(30)
+    const insight = after.memory.items.find(
+      (entry) => entry.content === '用户整体偏好简洁高效的工具'
+    )
+    expect(insight).toMatchObject({
+      kind: 'core',
+      weight: 4,
+      confidence: 0.85,
+      factLayer: 'consolidated',
+      derivedFrom: ['m1'],
+      sourceTurnIndex: 30
+    })
+  })
+
+  it('与已有记忆近似的洞察被跳过但仍推进整合游标', async () => {
+    await writeMemory('c1', null, [item({ id: 'm1' })])
+    const s = store()
+
+    const result = await s.applyConsolidation({
+      conversationId: 'c1',
+      personaId: null,
+      insights: [{ content: '用户喜欢喝咖啡。' }],
+      derivedFrom: ['m1'],
+      turn: 60
+    })
+
+    expect(result.ok).toBe(true)
+    const after = await s.read('c1', null)
+    expect(after.memory.items).toHaveLength(1)
+    expect(after.memory.lastConsolidatedTurn).toBe(60)
+  })
+
+  it('矛盾退役写入显式状态并刷新 updatedAt', async () => {
+    await writeMemory('c1', null, [
+      item({ id: 'm1', updatedAt: 5 }),
+      item({ id: 'm2', content: '用户讨厌喝咖啡', updatedAt: 6 })
+    ])
+    const s = store()
+
+    const result = await s.applyContradictions({
+      conversationId: 'c1',
+      personaId: null,
+      retiredIds: ['m1']
+    })
+
+    expect(result.ok).toBe(true)
+    const after = await s.read('c1', null)
+    const retired = after.memory.items.find((entry) => entry.id === 'm1')
+    expect(retired?.status).toBe('retired')
+    expect(retired?.updatedAt).toBeGreaterThan(6)
+    expect(
+      after.memory.items.find((entry) => entry.id === 'm2')?.status
+    ).toBeUndefined()
   })
 })

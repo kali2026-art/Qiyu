@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import { readdir } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import type {
   ConversationMemory,
@@ -13,12 +14,18 @@ import type {
 } from '../../shared/types'
 import { MEMORY_LIMITS } from '../../shared/types'
 import {
+  DEFAULT_MEMORY_META,
+  resolveMemoryCategory
+} from '../../shared/memory-taxonomy'
+import {
+  clampMemoryNumber,
   countOfKind,
   findEvictionIndex,
   fullLayerMessage,
   isValidConversationId,
   memoryContentError,
-  normalizeMemoryContent
+  normalizeMemoryContent,
+  normalizeTriggers
 } from '../../shared/memory'
 import { AppError } from '../errors'
 import {
@@ -28,8 +35,14 @@ import {
   readJson
 } from '../storage/fs'
 import type { MemoryCandidate } from './extract'
-import { mergeExtractedItems } from './merge'
+import {
+  CONSOLIDATION_INSIGHT_CONFIDENCE,
+  CONSOLIDATION_INSIGHT_WEIGHT,
+  type ConsolidationInsight
+} from './consolidate'
+import { mergeExtractedItems, rebalanceTiers } from './merge'
 import { personaKeyOf } from './persona-key'
+import { JACCARD_MERGE_THRESHOLD, jaccardSimilarity } from './score'
 
 export interface MemoryStoreOptions {
   now?: () => number
@@ -42,11 +55,18 @@ export interface MemoryReadResult {
   exists: boolean
 }
 
+export interface MemoryFileEntry {
+  conversationId: string
+  memory: ConversationMemory
+  corrupted: boolean
+}
+
 export interface ApplyExtractionInput {
   conversationId: string
   personaId: string | null
   candidates: MemoryCandidate[]
   lastExtractedMessageId: string
+  turnIndex?: number
 }
 
 export interface ApplyExtractionResult {
@@ -54,8 +74,58 @@ export interface ApplyExtractionResult {
   memory: ConversationMemory
 }
 
+export interface ApplyConsolidationInput {
+  conversationId: string
+  personaId: string | null
+  insights: ConsolidationInsight[]
+  derivedFrom: string[]
+  turn: number
+}
+
+export interface ApplyContradictionsInput {
+  conversationId: string
+  personaId: string | null
+  retiredIds: string[]
+}
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+function optionalMeta(raw: Record<string, unknown>): Partial<MemoryItem> {
+  const weight = clampMemoryNumber(raw.weight, 0, 20)
+  const confidence = clampMemoryNumber(raw.confidence, 0, 1)
+  const selfRelevance = clampMemoryNumber(raw.selfRelevance, 0, 1)
+  const emotionalIntensity = clampMemoryNumber(raw.emotionalIntensity, 0, 1)
+  const triggers = normalizeTriggers(raw.triggers)
+  const sourceTurnIndex =
+    typeof raw.sourceTurnIndex === 'number' &&
+    Number.isFinite(raw.sourceTurnIndex) &&
+    raw.sourceTurnIndex >= 0
+      ? Math.floor(raw.sourceTurnIndex)
+      : undefined
+  const sensitivity = raw.sensitivity === 'avoid' ? ('avoid' as const) : undefined
+  const factLayer =
+    raw.factLayer === 'consolidated' ? ('consolidated' as const) : undefined
+  const derivedFrom = Array.isArray(raw.derivedFrom)
+    ? raw.derivedFrom.filter(
+        (id): id is string => typeof id === 'string' && id !== ''
+      )
+    : undefined
+  const status = raw.status === 'retired' ? ('retired' as const) : undefined
+
+  return {
+    ...(weight !== undefined ? { weight } : {}),
+    ...(confidence !== undefined ? { confidence } : {}),
+    ...(selfRelevance !== undefined ? { selfRelevance } : {}),
+    ...(emotionalIntensity !== undefined ? { emotionalIntensity } : {}),
+    ...(triggers ? { triggers } : {}),
+    ...(sensitivity ? { sensitivity } : {}),
+    ...(factLayer ? { factLayer } : {}),
+    ...(derivedFrom && derivedFrom.length > 0 ? { derivedFrom } : {}),
+    ...(status ? { status } : {}),
+    ...(sourceTurnIndex !== undefined ? { sourceTurnIndex } : {})
+  }
 }
 
 function toItem(raw: unknown): MemoryItem | null {
@@ -65,12 +135,15 @@ function toItem(raw: unknown): MemoryItem | null {
     typeof raw.content === 'string' ? normalizeMemoryContent(raw.content) : ''
   if (!id || !content) return null
   const kind: MemoryKind = raw.kind === 'core' ? 'core' : 'detail'
+  const category = resolveMemoryCategory(raw.domain, raw.subcategory)
   return {
     id,
     kind,
     content,
     source: raw.source === 'manual' ? 'manual' : 'auto',
     enabled: raw.enabled !== false,
+    ...(category ?? {}),
+    ...optionalMeta(raw),
     createdAt: typeof raw.createdAt === 'number' ? raw.createdAt : 0,
     updatedAt: typeof raw.updatedAt === 'number' ? raw.updatedAt : 0
   }
@@ -108,6 +181,64 @@ export class MemoryStore {
     }
   }
 
+  async readAll(): Promise<MemoryFileEntry[]> {
+    let entries
+    try {
+      entries = await readdir(this.root, { withFileTypes: true })
+    } catch {
+      return []
+    }
+
+    const result: MemoryFileEntry[] = []
+
+    for (const entry of entries) {
+      if (!entry.isDirectory()) continue
+      const conversationId = entry.name
+      if (!isValidConversationId(conversationId)) continue
+
+      let files
+      try {
+        files = await readdir(join(this.root, conversationId), {
+          withFileTypes: true
+        })
+      } catch {
+        continue
+      }
+
+      for (const file of files) {
+        if (!file.isFile() || !file.name.endsWith('.json')) continue
+        const path = join(this.root, conversationId, file.name)
+
+        let raw: unknown
+        try {
+          raw = await readJson<unknown>(path)
+        } catch {
+          result.push({
+            conversationId,
+            memory: this.emptyMemory(conversationId, null),
+            corrupted: true
+          })
+          continue
+        }
+        if (raw === null) continue
+
+        const personaId =
+          isRecord(raw) &&
+          (typeof raw.personaId === 'string' || raw.personaId === null)
+            ? (raw.personaId as string | null)
+            : null
+        const { memory, corrupted } = this.normalizeAt(
+          raw,
+          conversationId,
+          personaId
+        )
+        result.push({ conversationId, memory, corrupted })
+      }
+    }
+
+    return result
+  }
+
   async add(input: MemoryAddInput): Promise<MemoryMutationResult> {
     const file = this.fileOf(input.conversationId, input.personaId)
     return this.queue.run(file, async () => {
@@ -138,6 +269,9 @@ export class MemoryStore {
         content,
         source: 'manual',
         enabled: true,
+        weight: DEFAULT_MEMORY_META.weight,
+        confidence: 1,
+        selfRelevance: DEFAULT_MEMORY_META.selfRelevance,
         createdAt: now,
         updatedAt: now
       }
@@ -184,6 +318,11 @@ export class MemoryStore {
         enabled: input.item.enabled ?? current.enabled,
         updatedAt:
           contentChanged || kindChanged ? this.now() : current.updatedAt
+      }
+      if (input.item.sensitivity === 'avoid') {
+        updated.sensitivity = 'avoid'
+      } else if (input.item.sensitivity === 'normal') {
+        delete updated.sensitivity
       }
       memory.items[index] = updated
       await this.write(memory)
@@ -240,13 +379,92 @@ export class MemoryStore {
         items: memory.items,
         candidates: input.candidates,
         now: this.now(),
-        createId: this.createId
+        createId: this.createId,
+        ...(input.turnIndex !== undefined ? { turnIndex: input.turnIndex } : {})
       })
 
       memory.items = merged.items
       memory.lastExtractedMessageId = input.lastExtractedMessageId
       await this.write(memory)
       return { ok: true, memory }
+    })
+  }
+
+  async applyConsolidation(
+    input: ApplyConsolidationInput
+  ): Promise<{ ok: boolean }> {
+    const file = this.fileOf(input.conversationId, input.personaId)
+    return this.queue.run(file, async () => {
+      const { memory, corrupted } = await this.readAt(
+        file,
+        input.conversationId,
+        input.personaId
+      )
+      if (corrupted) return { ok: false }
+
+      const now = this.now()
+      for (const insight of input.insights) {
+        const content = normalizeMemoryContent(insight.content)
+        if (!content) continue
+        if (memoryContentError('core', content)) continue
+        const duplicate = memory.items.some(
+          (item) =>
+            jaccardSimilarity(item.content, content) >= JACCARD_MERGE_THRESHOLD
+        )
+        if (duplicate) continue
+
+        memory.items.push({
+          id: this.createId(),
+          kind: 'core',
+          content,
+          source: 'auto',
+          enabled: true,
+          weight: CONSOLIDATION_INSIGHT_WEIGHT,
+          confidence: CONSOLIDATION_INSIGHT_CONFIDENCE,
+          selfRelevance: DEFAULT_MEMORY_META.selfRelevance,
+          factLayer: 'consolidated',
+          derivedFrom: [...input.derivedFrom],
+          ...(insight.emotion !== undefined
+            ? { emotionalIntensity: insight.emotion }
+            : {}),
+          ...(insight.triggers ? { triggers: insight.triggers } : {}),
+          sourceTurnIndex: input.turn,
+          createdAt: now,
+          updatedAt: now
+        })
+      }
+
+      memory.lastConsolidatedTurn = input.turn
+      rebalanceTiers(memory.items, now)
+      await this.write(memory)
+      return { ok: true }
+    })
+  }
+
+  async applyContradictions(
+    input: ApplyContradictionsInput
+  ): Promise<{ ok: boolean }> {
+    const file = this.fileOf(input.conversationId, input.personaId)
+    return this.queue.run(file, async () => {
+      const { memory, corrupted } = await this.readAt(
+        file,
+        input.conversationId,
+        input.personaId
+      )
+      if (corrupted) return { ok: false }
+      if (input.retiredIds.length === 0) return { ok: true }
+
+      const now = this.now()
+      const retired = new Set(input.retiredIds)
+      let changed = false
+      for (const item of memory.items) {
+        if (!retired.has(item.id) || item.status === 'retired') continue
+        item.status = 'retired'
+        item.updatedAt = now
+        changed = true
+      }
+      if (changed) await this.write(memory)
+      return { ok: true }
     })
   }
 
@@ -262,22 +480,49 @@ export class MemoryStore {
     conversationId: string,
     personaId: string | null
   ): Promise<MemoryReadResult> {
-    const empty: ConversationMemory = {
+    let raw: unknown
+    try {
+      raw = await readJson<unknown>(file)
+    } catch {
+      return {
+        memory: this.emptyMemory(conversationId, personaId),
+        corrupted: true,
+        exists: true
+      }
+    }
+    if (raw === null) {
+      return {
+        memory: this.emptyMemory(conversationId, personaId),
+        corrupted: false,
+        exists: false
+      }
+    }
+    return this.normalizeAt(raw, conversationId, personaId)
+  }
+
+  private emptyMemory(
+    conversationId: string,
+    personaId: string | null
+  ): ConversationMemory {
+    return {
       conversationId,
       personaId,
       lastExtractedMessageId: null,
       items: []
     }
+  }
 
-    let raw: unknown
-    try {
-      raw = await readJson<unknown>(file)
-    } catch {
-      return { memory: empty, corrupted: true, exists: true }
-    }
-    if (raw === null) return { memory: empty, corrupted: false, exists: false }
+  private normalizeAt(
+    raw: unknown,
+    conversationId: string,
+    personaId: string | null
+  ): MemoryReadResult {
     if (!isRecord(raw) || !Array.isArray(raw.items)) {
-      return { memory: empty, corrupted: true, exists: true }
+      return {
+        memory: this.emptyMemory(conversationId, personaId),
+        corrupted: true,
+        exists: true
+      }
     }
 
     return {
@@ -288,6 +533,11 @@ export class MemoryStore {
           typeof raw.lastExtractedMessageId === 'string'
             ? raw.lastExtractedMessageId
             : null,
+        ...(typeof raw.lastConsolidatedTurn === 'number' &&
+        Number.isFinite(raw.lastConsolidatedTurn) &&
+        raw.lastConsolidatedTurn >= 0
+          ? { lastConsolidatedTurn: Math.floor(raw.lastConsolidatedTurn) }
+          : {}),
         items: raw.items
           .map(toItem)
           .filter((item): item is MemoryItem => item !== null)

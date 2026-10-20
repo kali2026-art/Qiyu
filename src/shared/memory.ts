@@ -14,6 +14,35 @@ export function normalizeMemoryContent(content: string): string {
     .trim()
 }
 
+export function clampMemoryNumber(
+  value: unknown,
+  min: number,
+  max: number
+): number | undefined {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return undefined
+  return Math.min(max, Math.max(min, value))
+}
+
+export const MEMORY_TRIGGER_MAX = 5
+export const MEMORY_TRIGGER_LENGTH_MAX = 20
+
+export function normalizeTriggers(value: unknown): string[] | undefined {
+  if (!Array.isArray(value)) return undefined
+  const triggers: string[] = []
+  const seen = new Set<string>()
+  for (const entry of value) {
+    if (typeof entry !== 'string') continue
+    const trigger = normalizeMemoryContent(entry).slice(0, MEMORY_TRIGGER_LENGTH_MAX)
+    if (!trigger) continue
+    const key = trigger.toLowerCase()
+    if (seen.has(key)) continue
+    seen.add(key)
+    triggers.push(trigger)
+    if (triggers.length >= MEMORY_TRIGGER_MAX) break
+  }
+  return triggers.length > 0 ? triggers : undefined
+}
+
 export function memoryContentLength(content: string): number {
   return Array.from(content).length
 }

@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { mkdir, mkdtemp, rm, stat, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { makePng, startFakeImage, type FakeImage } from './fake-image'
@@ -571,6 +571,39 @@ test('手动添加、编辑、停用、删除与清空记忆', async () => {
   await expect(
     drawer.getByText('每轮对话结束后，值得留下的内容会自动整理到这里。')
   ).toBeVisible()
+})
+
+test('记忆抽屉导出 Markdown 档案', async () => {
+  const fakeModel = await startFakeModel({ chunks: ['收到。'], delayMs: 10 })
+  fake = fakeModel
+  launched = await launchApp()
+  const { page, dataDir } = launched
+  await configureModel(page, fakeModel.baseUrl)
+
+  await page.getByLabel('新建对话').click()
+  await page.getByLabel('打开记忆').click()
+  const drawer = page.getByRole('dialog', { name: '本会话当前人格的记忆' })
+  await drawer.getByLabel('添加一条记忆').fill('我住在杭州')
+  await drawer.getByRole('button', { name: '添加', exact: true }).click()
+  await expect(drawer.getByText('我住在杭州', { exact: true })).toBeVisible()
+
+  await drawer.getByRole('button', { name: '导出档案' }).click()
+  await expect(drawer.getByText(/已导出 \d+ 条记忆到/)).toBeVisible()
+
+  const archive = join(dataDir, 'memory-archive')
+  const meta = JSON.parse(
+    await readFile(join(archive, '_meta.json'), 'utf8')
+  ) as { itemCount: number }
+  expect(meta.itemCount).toBe(1)
+
+  const categorized = await readFile(
+    join(archive, '未分类', '未分类.md'),
+    'utf8'
+  )
+  expect(categorized).toContain('我住在杭州')
+
+  const readme = await readFile(join(archive, 'README.md'), 'utf8')
+  expect(readme).toContain('记忆条目：1 条')
 })
 
 test('删除会话同时删除记忆目录', async () => {

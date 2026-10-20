@@ -4,6 +4,7 @@ import {
   type MemoryItem,
   type MemoryKind
 } from '../../shared/types'
+import { isInjectable, searchScore } from './score'
 
 const HEADER =
   '以下为本会话已积累的记忆，仅供理解上下文，不要主动复述或逐条确认'
@@ -15,6 +16,11 @@ const LABELS: Record<MemoryKind, string> = {
 
 const ORDER: MemoryKind[] = ['core', 'detail']
 
+export interface MemoryInjectOptions {
+  query?: string
+  now?: number
+}
+
 export function renderMemorySection(
   kind: MemoryKind,
   contents: string[]
@@ -24,13 +30,20 @@ export function renderMemorySection(
 
 export function pickMemoryContents(
   items: MemoryItem[],
-  kind: MemoryKind
+  kind: MemoryKind,
+  options: MemoryInjectOptions = {}
 ): string[] {
+  const now = options.now ?? Date.now()
   const contents = items
-    .filter((item) => item.enabled && item.kind === kind)
-    .slice()
-    .sort((a, b) => b.updatedAt - a.updatedAt)
-    .map((item) => item.content)
+    .filter((item) => item.kind === kind && isInjectable(item, now))
+    .map((item) => ({
+      item,
+      score: searchScore(item, { query: options.query, now })
+    }))
+    .sort(
+      (a, b) => b.score - a.score || b.item.updatedAt - a.item.updatedAt
+    )
+    .map((entry) => entry.item.content)
 
   while (
     contents.length > 1 &&
@@ -42,10 +55,13 @@ export function pickMemoryContents(
   return contents
 }
 
-export function buildMemoryBlock(items: MemoryItem[]): string | null {
+export function buildMemoryBlock(
+  items: MemoryItem[],
+  options: MemoryInjectOptions = {}
+): string | null {
   const sections: string[] = []
   for (const kind of ORDER) {
-    const contents = pickMemoryContents(items, kind)
+    const contents = pickMemoryContents(items, kind, options)
     if (contents.length > 0) {
       sections.push(renderMemorySection(kind, contents))
     }

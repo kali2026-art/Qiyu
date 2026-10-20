@@ -63,6 +63,7 @@ const api: AppApi = {
   updateMemory: (input) => ipcRenderer.invoke('memory:update', input),
   deleteMemory: (input) => ipcRenderer.invoke('memory:delete', input),
   clearMemory: (input) => ipcRenderer.invoke('memory:clear', input),
+  exportMemoryArchive: () => ipcRenderer.invoke('memory:exportArchive'),
   onMemoryUpdated: (callback) => subscribe('memory:updated', callback),
   revealImage: (conversationId: string, file: string) =>
     ipcRenderer.invoke('image:reveal', { conversationId, file })

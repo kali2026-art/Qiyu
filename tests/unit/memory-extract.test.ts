@@ -217,6 +217,23 @@ describe('parseExtractionOutput', () => {
     ])
   })
 
+  it('保留合法分类并丢弃不匹配的分类', () => {
+    expect(
+      parseExtractionOutput(
+        '[{"kind":"core","content":"用户叫小林","domain":"identity","subcategory":"basic_profile"},{"kind":"detail","content":"用户喜欢咖啡","domain":"identity","subcategory":"routines"},{"kind":"detail","content":"用户最近在学吉他","domain":"unknown","subcategory":"unknown"}]'
+      )
+    ).toEqual([
+      {
+        kind: 'core',
+        content: '用户叫小林',
+        domain: 'identity',
+        subcategory: 'basic_profile'
+      },
+      { kind: 'detail', content: '用户喜欢咖啡' },
+      { kind: 'detail', content: '用户最近在学吉他' }
+    ])
+  })
+
   it('容忍代码块包裹', () => {
     expect(
       parseExtractionOutput(
@@ -276,5 +293,28 @@ describe('parseExtractionOutput', () => {
         '[{"kind":"detail","content":"Use TypeScript"},{"kind":"core","content":"use typescript"}]'
       )
     ).toEqual([{ kind: 'detail', content: 'Use TypeScript' }])
+  })
+
+  it('解析情绪强度与触发词并做清洗', () => {
+    expect(
+      parseExtractionOutput(
+        '[{"kind":"detail","content":"用户喜欢手冲咖啡","emotion":1.4,"triggers":[" 咖啡 ","咖啡",""]}]'
+      )
+    ).toEqual([
+      {
+        kind: 'detail',
+        content: '用户喜欢手冲咖啡',
+        emotion: 1,
+        triggers: ['咖啡']
+      }
+    ])
+  })
+
+  it('非法情绪值与空触发词不会写入候选', () => {
+    expect(
+      parseExtractionOutput(
+        '[{"kind":"detail","content":"用户喜欢手冲咖啡","emotion":"high","triggers":[]}]'
+      )
+    ).toEqual([{ kind: 'detail', content: '用户喜欢手冲咖啡' }])
   })
 })

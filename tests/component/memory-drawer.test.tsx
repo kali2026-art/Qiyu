@@ -42,6 +42,7 @@ function setup(overrides: Partial<ComponentProps<typeof MemoryDrawer>> = {}) {
     onUpdate: vi.fn(async () => null),
     onDelete: vi.fn(async () => {}),
     onClear: vi.fn(async () => {}),
+    onExport: vi.fn(async () => '已导出 1 条记忆到 /tmp/memory-archive'),
     ...overrides
   }
   render(<MemoryDrawer {...props} />)
@@ -129,6 +130,18 @@ describe('MemoryDrawer', () => {
 
     await user.click(screen.getByLabelText('删除记忆：用户叫小林'))
     expect(props.onDelete).toHaveBeenCalledWith('m1')
+  })
+
+  it('导出档案调用 onExport 并展示结果', async () => {
+    const user = userEvent.setup()
+    const props = setup()
+
+    await user.click(screen.getByRole('button', { name: '导出档案' }))
+
+    await waitFor(() => expect(props.onExport).toHaveBeenCalledTimes(1))
+    expect(
+      await screen.findByText('已导出 1 条记忆到 /tmp/memory-archive')
+    ).not.toBeNull()
   })
 
   it('清空需要二次确认，Esc 关闭', async () => {

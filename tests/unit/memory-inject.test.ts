@@ -58,6 +58,58 @@ describe('记忆注入块', () => {
     expect(buildMemoryBlock([item({ enabled: false })])).toBeNull()
   })
 
+  it('置信度低于阈值的条目不注入', () => {
+    const now = Date.now()
+    expect(
+      buildMemoryBlock([item({ confidence: 0.4, updatedAt: now })], { now })
+    ).toBeNull()
+  })
+
+  it('退役条目不注入，仍在活跃期的条目保留', () => {
+    const now = Date.now()
+    const items = [
+      item({
+        id: 'fresh',
+        content: '用户最近在准备答辩',
+        domain: 'temporal',
+        subcategory: 'now',
+        updatedAt: now - 86_400_000
+      }),
+      item({
+        id: 'retired',
+        content: '用户上周在搬家',
+        domain: 'temporal',
+        subcategory: 'now',
+        updatedAt: now - 10 * 86_400_000
+      })
+    ]
+
+    expect(pickMemoryContents(items, 'detail', { now })).toEqual([
+      '用户最近在准备答辩'
+    ])
+  })
+
+  it('触发词命中的条目优先注入', () => {
+    const now = Date.now()
+    const items = [
+      item({
+        id: 'recent',
+        content: '用户今天买了新键盘',
+        updatedAt: now - 3_600_000
+      }),
+      item({
+        id: 'coffee',
+        content: '用户喜欢手冲咖啡',
+        triggers: ['咖啡'],
+        updatedAt: now - 10 * 86_400_000
+      })
+    ]
+
+    expect(
+      pickMemoryContents(items, 'detail', { query: '下午想喝咖啡', now })[0]
+    ).toBe('用户喜欢手冲咖啡')
+  })
+
   it('renderMemorySection 生成标签与列表', () => {
     expect(renderMemorySection('core', ['A', 'B'])).toBe('【核心】\n- A\n- B')
   })

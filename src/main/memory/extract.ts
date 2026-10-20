@@ -6,8 +6,16 @@ import type {
 } from '../../shared/types'
 import { MEMORY_CONTENT_LIMITS } from '../../shared/types'
 import {
+  MEMORY_TAXONOMY_PROMPT,
+  resolveMemoryCategory,
+  type MemoryDomainId,
+  type MemorySubcategoryId
+} from '../../shared/memory-taxonomy'
+import {
+  clampMemoryNumber,
   memoryContentLength,
-  normalizeMemoryContent
+  normalizeMemoryContent,
+  normalizeTriggers
 } from '../../shared/memory'
 
 export interface MemoryTurn {
@@ -20,6 +28,10 @@ export interface MemoryTurn {
 export interface MemoryCandidate {
   kind: MemoryKind
   content: string
+  domain?: MemoryDomainId
+  subcategory?: MemorySubcategoryId
+  emotion?: number
+  triggers?: string[]
 }
 
 export const EXTRACTION_MAX_ITEMS = 8
@@ -31,10 +43,13 @@ const SYSTEM_PROMPT = [
   '你是记忆整理助手。请从下面的对话中提取值得长期记住的事实与偏好。',
   '要求：',
   '1. 只输出 JSON 数组，不要输出解释、前后缀或代码块标记。',
-  '2. 元素形如 {"kind":"core","content":"..."}，kind 只能是 core 或 detail。',
+  '2. 元素形如 {"kind":"core","content":"...","domain":"identity","subcategory":"basic_profile","emotion":0.6,"triggers":["关键词"]}，kind 只能是 core 或 detail。',
   '3. core 表示长期稳定的用户事实、身份、偏好或明确要求；detail 表示具体事件、项目细节或一次性约定。',
   '4. 每条记忆必须是单句陈述，不要包含换行，不要编造对话中没有出现的信息。',
-  '5. 最多 8 条，其中 core 最多 3 条；没有值得记录的内容时输出 []。'
+  '5. domain 与 subcategory 只能从下列分类中选择，无法判断时可省略这两个字段：',
+  MEMORY_TAXONOMY_PROMPT,
+  '6. emotion 是 0 到 1 的情绪强度，triggers 是 1 到 3 个以后可能用来检索这条记忆的短关键词，二者都可省略。',
+  '7. 最多 8 条，其中 core 最多 3 条；没有值得记录的内容时输出 []。'
 ].join('\n')
 
 function isFinalText(message: ChatMessage): boolean {
@@ -163,7 +178,14 @@ function parseCandidates(value: unknown[]): MemoryCandidate[] {
 
     seen.add(key)
     if (kind === 'core') coreCount += 1
-    candidates.push({ kind, content })
+    const category = resolveMemoryCategory(record.domain, record.subcategory)
+    const emotion = clampMemoryNumber(record.emotion, 0, 1)
+    const triggers = normalizeTriggers(record.triggers)
+
+    const candidate: MemoryCandidate = { kind, content, ...(category ?? {}) }
+    if (emotion !== undefined) candidate.emotion = emotion
+    if (triggers !== undefined) candidate.triggers = triggers
+    candidates.push(candidate)
   }
 
   return candidates

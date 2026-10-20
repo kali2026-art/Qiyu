@@ -9,6 +9,7 @@ import type {
   ImageGenerateInput,
   ImageProfileInput,
   MemoryAddInput,
+  MemoryArchiveResult,
   MemoryDeleteInput,
   MemoryQuery,
   MemoryUpdateInput,
@@ -43,6 +44,7 @@ export interface IpcDeps {
   memoryStore: MemoryStore
   imagesRoot: string
   getWindow: () => BrowserWindow | null
+  exportArchive: () => Promise<MemoryArchiveResult>
   onTurnComplete?: (conversationId: string, personaId: string | null) => void
 }
 
@@ -68,6 +70,7 @@ export function registerIpc(deps: IpcDeps): void {
     memoryStore,
     imagesRoot,
     getWindow,
+    exportArchive,
     onTurnComplete
   } = deps
   let activeTask: ActiveTask | null = null
@@ -374,6 +377,7 @@ export function registerIpc(deps: IpcDeps): void {
   ipcMain.handle('memory:clear', (_event, input: MemoryQuery) =>
     memoryHandlers.clear(input)
   )
+  ipcMain.handle('memory:exportArchive', () => exportArchive())
 
   ipcMain.handle('chat:send', async (_event, input: ChatSendInput) => {
     if (activeTask || imageService.isBusy()) {
@@ -420,7 +424,10 @@ export function registerIpc(deps: IpcDeps): void {
       messages: updated.messages,
       personaPrompt: persona?.systemPrompt,
       stickerInstruction: buildStickerInstruction(stickerService.list()),
-      memoryBlock: buildMemoryBlock(memory.memory.items)
+      memoryBlock: buildMemoryBlock(memory.memory.items, {
+        query: input.content,
+        now: Date.now()
+      })
     })
 
     void runStream({

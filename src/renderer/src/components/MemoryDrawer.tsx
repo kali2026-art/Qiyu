@@ -24,6 +24,7 @@ export interface MemoryDrawerProps {
   onUpdate: (id: string, patch: MemoryItemInput) => Promise<string | null>
   onDelete: (id: string) => Promise<void>
   onClear: () => Promise<void>
+  onExport: () => Promise<string>
 }
 
 const GROUP_ORDER: MemoryKind[] = ['core', 'detail']
@@ -37,7 +38,8 @@ export default function MemoryDrawer({
   onAdd,
   onUpdate,
   onDelete,
-  onClear
+  onClear,
+  onExport
 }: MemoryDrawerProps): JSX.Element | null {
   const closeRef = useRef<HTMLButtonElement | null>(null)
   const scrollRef = useRef<HTMLDivElement | null>(null)
@@ -49,6 +51,19 @@ export default function MemoryDrawer({
   const [editKind, setEditKind] = useState<MemoryKind>('core')
   const [editError, setEditError] = useState<string | null>(null)
   const [confirmClear, setConfirmClear] = useState(false)
+  const [exporting, setExporting] = useState(false)
+  const [exportStatus, setExportStatus] = useState<string | null>(null)
+
+  async function handleExport(): Promise<void> {
+    if (exporting) return
+    setExporting(true)
+    setExportStatus(null)
+    try {
+      setExportStatus(await onExport())
+    } finally {
+      setExporting(false)
+    }
+  }
 
   useEffect(() => {
     if (!open) return
@@ -73,6 +88,8 @@ export default function MemoryDrawer({
     setEditingId(null)
     setEditError(null)
     setConfirmClear(false)
+    setExporting(false)
+    setExportStatus(null)
   }, [open])
 
   if (!open) return null
@@ -119,6 +136,15 @@ export default function MemoryDrawer({
       kind: item.kind,
       content: item.content,
       enabled: !item.enabled
+    })
+  }
+
+  async function toggleSensitivity(item: MemoryItem): Promise<void> {
+    await onUpdate(item.id, {
+      kind: item.kind,
+      content: item.content,
+      enabled: item.enabled,
+      sensitivity: item.sensitivity === 'avoid' ? 'normal' : 'avoid'
     })
   }
 
@@ -250,6 +276,9 @@ export default function MemoryDrawer({
                             <p className="break-words leading-5">{item.content}</p>
                             <div className="mt-1 flex items-center gap-2 text-ink-tertiary">
                               <span>{item.source === 'auto' ? '自动整理' : '手动添加'}</span>
+                              {item.sensitivity === 'avoid' && (
+                                <span className="text-danger">不主动提</span>
+                              )}
                               <label className="ml-auto flex items-center gap-1">
                                 <input
                                   type="checkbox"
@@ -262,6 +291,20 @@ export default function MemoryDrawer({
                                 />
                                 启用
                               </label>
+                              <button
+                                type="button"
+                                aria-label={`${
+                                  item.sensitivity === 'avoid'
+                                    ? '恢复主动提起'
+                                    : '不再主动提起'
+                                }：${item.content}`}
+                                onClick={() => void toggleSensitivity(item)}
+                                className={
+                                  item.sensitivity === 'avoid' ? 'text-accent' : ''
+                                }
+                              >
+                                {item.sensitivity === 'avoid' ? '恢复提起' : '别主动提'}
+                              </button>
                               <button
                                 type="button"
                                 aria-label={`编辑记忆：${item.content}`}
@@ -356,17 +399,28 @@ export default function MemoryDrawer({
             ) : (
               <>
                 <span>只影响当前人格</span>
-                <button
-                  type="button"
-                  onClick={() => setConfirmClear(true)}
-                  disabled={items.length === 0}
-                  className="text-ink-secondary hover:text-danger disabled:opacity-40"
-                >
-                  清空记忆
-                </button>
+                <span className="flex items-center gap-3">
+                  <button
+                    type="button"
+                    onClick={() => void handleExport()}
+                    disabled={exporting}
+                    className="text-ink-secondary hover:text-ink-primary disabled:opacity-40"
+                  >
+                    {exporting ? '导出中…' : '导出档案'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setConfirmClear(true)}
+                    disabled={items.length === 0}
+                    className="text-ink-secondary hover:text-danger disabled:opacity-40"
+                  >
+                    清空记忆
+                  </button>
+                </span>
               </>
             )}
           </div>
+          {exportStatus && <p className="mt-1 text-ink-secondary">{exportStatus}</p>}
           <p className="mt-1">
             记忆只属于当前会话的当前人格，最长保留 60 条核心与 300 条细节。
           </p>

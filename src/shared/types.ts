@@ -1,3 +1,5 @@
+import type { MemoryDomainId, MemorySubcategoryId } from './memory-taxonomy'
+
 export type Role = 'user' | 'assistant'
 export type MessageStatus = 'done' | 'streaming' | 'aborted' | 'error'
 export type ErrorCode = 'auth' | 'not_found' | 'rate_limit' | 'server' | 'network' | 'aborted'
@@ -54,6 +56,18 @@ export interface MemoryItem {
   content: string
   source: MemorySource
   enabled: boolean
+  domain?: MemoryDomainId
+  subcategory?: MemorySubcategoryId
+  weight?: number
+  confidence?: number
+  selfRelevance?: number
+  emotionalIntensity?: number
+  triggers?: string[]
+  sensitivity?: 'avoid'
+  factLayer?: 'consolidated'
+  derivedFrom?: string[]
+  status?: 'retired'
+  sourceTurnIndex?: number
   createdAt: number
   updatedAt: number
 }
@@ -62,6 +76,7 @@ export interface ConversationMemory {
   conversationId: string
   personaId: string | null
   lastExtractedMessageId: string | null
+  lastConsolidatedTurn?: number
   items: MemoryItem[]
 }
 
@@ -70,6 +85,7 @@ export interface MemoryItemInput {
   kind: MemoryKind
   content: string
   enabled?: boolean
+  sensitivity?: 'avoid' | 'normal'
 }
 
 export const MEMORY_LIMITS = { core: 60, detail: 300 } as const
@@ -97,6 +113,15 @@ export interface MemoryMutationResult {
   ok: boolean
   item?: MemoryItem
   message?: string
+}
+
+export interface MemoryArchiveResult {
+  ok: boolean
+  dir: string
+  itemCount: number
+  conversationCount: number
+  filesWritten: number
+  exportedAt: number
 }
 
 export interface MemoryAddInput extends MemoryQuery {
@@ -348,5 +373,6 @@ export interface AppApi {
   deleteMemory(input: MemoryDeleteInput): Promise<{ ok: true }>
   clearMemory(input: MemoryQuery): Promise<{ ok: true }>
   onMemoryUpdated(cb: (payload: MemoryUpdatedPayload) => void): () => void
+  exportMemoryArchive(): Promise<MemoryArchiveResult>
   revealImage(conversationId: string, file: string): Promise<{ ok: true }>
 }

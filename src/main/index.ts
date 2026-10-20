@@ -4,8 +4,10 @@ import { pathToFileURL } from 'node:url'
 import { ChatService } from './chat/service'
 import { registerIpc } from './ipc'
 import { resolveMediaPath } from './media'
+import { exportMemoryArchive } from './memory/archive'
 import { MemoryExtractor } from './memory/extractor'
 import { MemoryStore } from './memory/store'
+import type { MemoryArchiveResult } from '../shared/types'
 import { cleanupStaleTmp, ensureDir } from './storage/fs'
 import { ConfigStore } from './storage/config'
 import { ConversationRepo } from './storage/conversations'
@@ -68,6 +70,8 @@ async function bootstrap(): Promise<void> {
 
   const memoryStore = new MemoryStore(dataDir)
   const chatService = new ChatService()
+  const exportArchive = (): Promise<MemoryArchiveResult> =>
+    exportMemoryArchive({ dataDir, memoryStore, repo, configStore })
   const memoryExtractor = new MemoryExtractor({
     store: memoryStore,
     repo,
@@ -79,9 +83,14 @@ async function bootstrap(): Promise<void> {
         personaId
       })
     },
+    onArchive: exportArchive,
     onError: (error) => {
       console.error('记忆抽取失败', error)
     }
+  })
+
+  void exportArchive().catch((error) => {
+    console.error('记忆档案导出失败', error)
   })
 
   protocol.handle('media', async (request) => {
@@ -119,6 +128,7 @@ async function bootstrap(): Promise<void> {
     memoryStore,
     imagesRoot: imagesDir,
     getWindow: () => mainWindow,
+    exportArchive,
     onTurnComplete: (conversationId, personaId) => {
       memoryExtractor.schedule(conversationId, personaId)
     }

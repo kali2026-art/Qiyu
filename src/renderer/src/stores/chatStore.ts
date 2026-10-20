@@ -71,6 +71,7 @@ export interface ChatState {
   updateMemory: (id: string, patch: MemoryItemInput) => Promise<string | null>
   deleteMemory: (id: string) => Promise<void>
   clearMemory: () => Promise<void>
+  exportArchive: () => Promise<string>
   saveMemoryFromMessage: (messageId: string) => Promise<string>
   toggleSidebar: () => Promise<void>
   setProfile: (profileId: string) => Promise<void>
@@ -505,6 +506,16 @@ export const useChatStore = create<ChatState>((set, get) => ({
       await get().reloadMemory()
     } catch (error) {
       set({ memoryError: errorText(error) })
+    }
+  },
+
+  exportArchive: async () => {
+    try {
+      const result = await window.api.exportMemoryArchive()
+      if (!result.ok) return '导出记忆档案失败'
+      return `已导出 ${result.itemCount} 条记忆到 ${result.dir}`
+    } catch (error) {
+      return errorText(error)
     }
   },
 
