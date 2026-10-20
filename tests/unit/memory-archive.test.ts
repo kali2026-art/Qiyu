@@ -170,6 +170,7 @@ describe('exportMemoryArchive', () => {
     const readme = await readFile(join(dir, 'README.md'), 'utf8')
     expect(readme).toContain('记忆条目：3 条（核心 1 · 细节 2）')
     expect(readme).toContain('自我认知/基本档案.md')
+    expect(readme).toContain('重建索引')
 
     const meta = JSON.parse(await readFile(join(dir, '_meta.json'), 'utf8'))
     expect(meta).toEqual({
