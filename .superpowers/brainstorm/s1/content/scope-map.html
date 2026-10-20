@@ -1,0 +1,71 @@
+<h2>一个 AI 聊天软件由哪些部分组成？</h2>
+<p class="subtitle">先看全景，再用几个问题把范围收敛到“第一版要做的东西”</p>
+
+<div class="section">
+  <div class="label">界面层</div>
+  <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:0.75rem">
+    <div style="background:var(--bg-secondary);border:1px solid var(--border);border-radius:10px;padding:1rem">
+      <h3 style="margin:0 0 0.35rem;font-size:0.95rem">会话列表</h3>
+      <p style="margin:0;color:var(--text-secondary);font-size:0.8rem">新建 / 重命名 / 删除 / 搜索历史</p>
+    </div>
+    <div style="background:var(--bg-secondary);border:1px solid var(--border);border-radius:10px;padding:1rem">
+      <h3 style="margin:0 0 0.35rem;font-size:0.95rem">消息流</h3>
+      <p style="margin:0;color:var(--text-secondary);font-size:0.8rem">Markdown、代码块、流式输出、重新生成</p>
+    </div>
+    <div style="background:var(--bg-secondary);border:1px solid var(--border);border-radius:10px;padding:1rem">
+      <h3 style="margin:0 0 0.35rem;font-size:0.95rem">输入区</h3>
+      <p style="margin:0;color:var(--text-secondary);font-size:0.8rem">多行输入、附件、发送/停止、快捷指令</p>
+    </div>
+    <div style="background:var(--bg-secondary);border:1px solid var(--border);border-radius:10px;padding:1rem">
+      <h3 style="margin:0 0 0.35rem;font-size:0.95rem">设置</h3>
+      <p style="margin:0;color:var(--text-secondary);font-size:0.8rem">模型选择、系统提示词、主题、密钥</p>
+    </div>
+  </div>
+</div>
+
+<div class="section">
+  <div class="label">能力层 · 标“可选”的默认不进第一版</div>
+  <div style="display:flex;flex-wrap:wrap;gap:0.5rem">
+    <span style="background:var(--selected-bg);border:1px solid var(--selected-border);color:var(--accent);border-radius:999px;padding:0.35rem 0.8rem;font-size:0.8rem">流式对话 · 核心</span>
+    <span style="background:var(--selected-bg);border:1px solid var(--selected-border);color:var(--accent);border-radius:999px;padding:0.35rem 0.8rem;font-size:0.8rem">多轮上下文 · 核心</span>
+    <span style="background:var(--selected-bg);border:1px solid var(--selected-border);color:var(--accent);border-radius:999px;padding:0.35rem 0.8rem;font-size:0.8rem">多模型切换 · 核心</span>
+    <span style="background:var(--bg-secondary);border:1px dashed var(--border);color:var(--text-secondary);border-radius:999px;padding:0.35rem 0.8rem;font-size:0.8rem">图片/文件上传 · 可选</span>
+    <span style="background:var(--bg-secondary);border:1px dashed var(--border);color:var(--text-secondary);border-radius:999px;padding:0.35rem 0.8rem;font-size:0.8rem">语音输入 · 可选</span>
+    <span style="background:var(--bg-secondary);border:1px dashed var(--border);color:var(--text-secondary);border-radius:999px;padding:0.35rem 0.8rem;font-size:0.8rem">联网搜索 · 可选</span>
+    <span style="background:var(--bg-secondary);border:1px dashed var(--border);color:var(--text-secondary);border-radius:999px;padding:0.35rem 0.8rem;font-size:0.8rem">知识库 / RAG · 可选</span>
+    <span style="background:var(--bg-secondary);border:1px dashed var(--border);color:var(--text-secondary);border-radius:999px;padding:0.35rem 0.8rem;font-size:0.8rem">角色 / 提示词市场 · 可选</span>
+    <span style="background:var(--bg-secondary);border:1px dashed var(--border);color:var(--text-secondary);border-radius:999px;padding:0.35rem 0.8rem;font-size:0.8rem">工具调用 / Agent · 可选</span>
+  </div>
+</div>
+
+<div class="section">
+  <div class="label">服务层</div>
+  <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:0.75rem">
+    <div style="background:var(--bg-secondary);border:1px solid var(--border);border-radius:10px;padding:1rem">
+      <h3 style="margin:0 0 0.35rem;font-size:0.95rem">模型网关</h3>
+      <p style="margin:0;color:var(--text-secondary);font-size:0.8rem">密钥保管、转发、限流、错误重试</p>
+    </div>
+    <div style="background:var(--bg-secondary);border:1px solid var(--border);border-radius:10px;padding:1rem">
+      <h3 style="margin:0 0 0.35rem;font-size:0.95rem">账号与额度</h3>
+      <p style="margin:0;color:var(--text-secondary);font-size:0.8rem">登录、用量统计、套餐（可选）</p>
+    </div>
+    <div style="background:var(--bg-secondary);border:1px solid var(--border);border-radius:10px;padding:1rem">
+      <h3 style="margin:0 0 0.35rem;font-size:0.95rem">数据存储</h3>
+      <p style="margin:0;color:var(--text-secondary);font-size:0.8rem">会话、消息、用户偏好</p>
+    </div>
+    <div style="background:var(--bg-secondary);border:1px solid var(--border);border-radius:10px;padding:1rem">
+      <h3 style="margin:0 0 0.35rem;font-size:0.95rem">部署运维</h3>
+      <p style="margin:0;color:var(--text-secondary);font-size:0.8rem">本地 / 云主机 / Serverless</p>
+    </div>
+  </div>
+</div>
+
+<div class="section" style="background:var(--selected-bg);border:1px solid var(--selected-border);border-radius:12px;padding:1rem 1.25rem">
+  <div class="label" style="color:var(--accent)">接下来要一起决定</div>
+  <div style="display:flex;flex-wrap:wrap;gap:1.5rem;font-size:0.85rem">
+    <span>① 给谁用（自用 / 小团队 / 公开产品）</span>
+    <span>② 跑在哪（纯网页 / 桌面 / 手机）</span>
+    <span>③ 模型怎么接（官方 API / 中转 / 本地）</span>
+    <span>④ 数据存哪（本地 / 云端）</span>
+  </div>
+</div>

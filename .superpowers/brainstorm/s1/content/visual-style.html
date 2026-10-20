@@ -1,0 +1,77 @@
+<h2>你更喜欢哪种视觉气质？</h2>
+<p class="subtitle">三种方向决定配色、字体与圆角尺度，选一个作为基础，后续可微调。</p>
+
+<div class="cards" style="grid-template-columns:repeat(3,1fr)">
+
+  <div class="card" data-choice="native" onclick="toggleSelect(this)">
+    <div class="card-image" style="aspect-ratio:auto;height:220px;padding:0;background:#eef0f3">
+      <div style="width:100%;height:100%;display:flex;background:#ffffff;font-family:system-ui,-apple-system,'Segoe UI',sans-serif">
+        <div style="width:35%;background:#f4f5f7;border-right:1px solid #e3e5e8;padding:8px;display:flex;flex-direction:column;gap:4px">
+          <div style="height:18px;border:1px solid #dcdfe3;border-radius:6px;background:#fff;margin-bottom:4px"></div>
+          <div style="height:16px;border-radius:6px;background:#e8f0fe;color:#1a73e8;font-size:9px;padding:3px 6px">周报润色</div>
+          <div style="height:16px;border-radius:6px;color:#5f6368;font-size:9px;padding:3px 6px">SQL 优化</div>
+          <div style="height:16px;border-radius:6px;color:#5f6368;font-size:9px;padding:3px 6px">读书笔记</div>
+        </div>
+        <div style="flex:1;padding:9px;display:flex;flex-direction:column;gap:7px">
+          <div style="font-size:10px;color:#5f6368;display:flex;justify-content:space-between">新对话 <span style="color:#1a73e8">GPT-4o ▾</span></div>
+          <div style="align-self:flex-end;background:#f1f3f4;border-radius:10px;padding:5px 7px;width:60%;font-size:8px;color:#202124">帮我改周报</div>
+          <div style="background:#e8f0fe;border-radius:10px;padding:5px 7px;width:80%;font-size:8px;color:#202124;line-height:1.7">好的，精简后：<br>1. 完成登录联调<br>2. 修复 3 个问题</div>
+          <div style="margin-top:auto;height:24px;border:1px solid #dcdfe3;border-radius:12px;background:#fff;display:flex;align-items:center;padding:0 8px;font-size:8px;color:#9aa0a6">发消息…</div>
+        </div>
+      </div>
+    </div>
+    <div class="card-body">
+      <h3>系统原生</h3>
+      <p>浅色、克制、蓝色强调。像系统自带应用，长时间使用不疲劳。</p>
+    </div>
+  </div>
+
+  <div class="card" data-choice="dark" onclick="toggleSelect(this)">
+    <div class="card-image" style="aspect-ratio:auto;height:220px;padding:0;background:#111113">
+      <div style="width:100%;height:100%;display:flex;background:#17171a;font-family:'Segoe UI',system-ui,sans-serif">
+        <div style="width:35%;background:#121214;border-right:1px solid #2a2a2e;padding:8px;display:flex;flex-direction:column;gap:4px">
+          <div style="height:18px;border:1px solid #2f2f34;border-radius:6px;background:#1c1c20;margin-bottom:4px"></div>
+          <div style="height:16px;border-radius:6px;background:rgba(45,212,191,0.12);color:#2dd4bf;font-size:9px;padding:3px 6px">周报润色</div>
+          <div style="height:16px;border-radius:6px;color:#8b8b93;font-size:9px;padding:3px 6px">SQL 优化</div>
+          <div style="height:16px;border-radius:6px;color:#8b8b93;font-size:9px;padding:3px 6px">读书笔记</div>
+        </div>
+        <div style="flex:1;padding:9px;display:flex;flex-direction:column;gap:7px">
+          <div style="font-size:10px;color:#8b8b93;display:flex;justify-content:space-between">新对话 <span style="border:1px solid #2f2f34;border-radius:999px;padding:1px 5px">GPT-4o ▾</span></div>
+          <div style="align-self:flex-end;background:#26262b;border-radius:10px;padding:5px 7px;width:60%;font-size:8px;color:#e7e7ea">帮我改周报</div>
+          <div style="background:rgba(45,212,191,0.10);border:1px solid rgba(45,212,191,0.25);border-radius:10px;padding:5px 7px;width:80%;font-size:8px;color:#e7e7ea;line-height:1.7">好的，精简后：<br>1. 完成登录联调<br>2. 修复 3 个问题</div>
+          <div style="margin-top:auto;height:24px;border:1px solid #2f2f34;border-radius:12px;background:#1c1c20;display:flex;align-items:center;padding:0 8px;font-size:8px;color:#6b6b73">发消息…</div>
+        </div>
+      </div>
+    </div>
+    <div class="card-body">
+      <h3>深色专业</h3>
+      <p>暗色底、青绿强调、代码友好。适合夜间与长时间专注。</p>
+    </div>
+  </div>
+
+  <div class="card" data-choice="paper" onclick="toggleSelect(this)">
+    <div class="card-image" style="aspect-ratio:auto;height:220px;padding:0;background:#ece7dd">
+      <div style="width:100%;height:100%;display:flex;background:#fbf9f4;font-family:Georgia,'Songti SC',serif">
+        <div style="width:35%;background:#f3efe6;border-right:1px solid #e2dbcd;padding:8px;display:flex;flex-direction:column;gap:4px">
+          <div style="height:18px;border:1px solid #ded5c4;border-radius:5px;background:#fffdf8;margin-bottom:4px"></div>
+          <div style="height:16px;border-radius:5px;background:#f0e4d7;color:#a4553a;font-size:9px;padding:3px 6px">周报润色</div>
+          <div style="height:16px;border-radius:5px;color:#7d7466;font-size:9px;padding:3px 6px">SQL 优化</div>
+          <div style="height:16px;border-radius:5px;color:#7d7466;font-size:9px;padding:3px 6px">读书笔记</div>
+        </div>
+        <div style="flex:1;padding:9px;display:flex;flex-direction:column;gap:7px">
+          <div style="font-size:11px;color:#3d372e;display:flex;justify-content:space-between">新对话 <span style="font-size:9px;color:#a4553a">GPT-4o ▾</span></div>
+          <div style="align-self:flex-end;background:#f0ece2;border-radius:8px;padding:5px 7px;width:60%;font-size:8px;color:#3d372e">帮我改周报</div>
+          <div style="background:#f6e9df;border-radius:8px;padding:5px 7px;width:80%;font-size:8px;color:#3d372e;line-height:1.7">好的，精简后：<br>1. 完成登录联调<br>2. 修复 3 个问题</div>
+          <div style="margin-top:auto;height:24px;border:1px solid #ded5c4;border-radius:10px;background:#fffdf8;display:flex;align-items:center;padding:0 8px;font-size:8px;color:#a39a8a">写点什么…</div>
+        </div>
+      </div>
+    </div>
+    <div class="card-body">
+      <h3>暖白纸感</h3>
+      <p>米白底、衬线标题、赤陶色强调。偏阅读与写作的安静气质。</p>
+    </div>
+  </div>
+
+</div>
+
+<p class="subtitle" style="margin-top:1.5rem">选定后默认只做这一套主题；如果需要浅/深切换，可以额外说明（会增加一点实现成本）。</p>
