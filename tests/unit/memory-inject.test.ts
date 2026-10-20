@@ -162,4 +162,77 @@ describe('记忆注入块', () => {
       '你好呀'
     ])
   })
+
+  it('情节摘要按时间倒序注入在细节之后', () => {
+    const block = buildMemoryBlock(
+      [item({ id: 'a', kind: 'core', content: '用户是后端工程师', updatedAt: 1 })],
+      {
+        episodes: [
+          {
+            id: 'e1',
+            summary: '第一段情节',
+            emotionalIntensity: 0.3,
+            startTurn: 1,
+            endTurn: 6,
+            createdAt: 1
+          },
+          {
+            id: 'e2',
+            summary: '第二段情节',
+            emotionalIntensity: 0.5,
+            startTurn: 7,
+            endTurn: 12,
+            createdAt: 2
+          }
+        ]
+      }
+    )
+
+    expect(block).toContain('【核心】\n- 用户是后端工程师')
+    expect(block).toContain('【情节】\n- 第二段情节\n- 第一段情节')
+  })
+
+  it('关系图谱只注入与当前话题相关的三元组', () => {
+    const block = buildMemoryBlock([], {
+      query: '下周妈妈生日送什么好',
+      triples: [
+        {
+          id: 't1',
+          subject: '妈妈',
+          relation: '生日是',
+          object: '10月16日',
+          weight: 2,
+          createdAt: 1,
+          updatedAt: 1
+        },
+        {
+          id: 't2',
+          subject: '同事',
+          relation: '项目是',
+          object: '商城改版',
+          weight: 1,
+          createdAt: 1,
+          updatedAt: 1
+        }
+      ]
+    })
+
+    expect(block).toContain('【关系图谱】\n- 妈妈 · 生日是 · 10月16日')
+    expect(block).not.toContain('商城改版')
+  })
+
+  it('主动回忆提示块拼在 system 末尾', () => {
+    const built = buildContextMessages({
+      personaPrompt: '你是助手',
+      activeRecallBlock: '【主动回忆】\n- 用户养过一只猫',
+      messages: [
+        message({ id: 'u1', role: 'user', content: '你好', createdAt: 1 })
+      ]
+    })
+
+    expect(built[0]).toEqual({
+      role: 'system',
+      content: '你是助手\n\n【主动回忆】\n- 用户养过一只猫'
+    })
+  })
 })

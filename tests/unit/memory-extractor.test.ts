@@ -3,7 +3,9 @@ import { MemoryExtractor } from '../../src/main/memory/extractor'
 import type {
   ApplyConsolidationInput,
   ApplyContradictionsInput,
-  ApplyExtractionInput
+  ApplyEpisodeInput,
+  ApplyExtractionInput,
+  ApplyTriplesInput
 } from '../../src/main/memory/store'
 import type {
   ChatMessage,
@@ -141,6 +143,9 @@ function createHarness(
             content: candidate.content,
             source: 'auto' as const,
             enabled: true,
+            ...(input.turnIndex !== undefined
+              ? { sourceTurnIndex: input.turnIndex }
+              : {}),
             createdAt: 1,
             updatedAt: 1
           }))
@@ -182,6 +187,54 @@ function createHarness(
           retired.has(item.id) ? { ...item, status: 'retired' as const } : item
         )
       }
+      return { ok: true }
+    }),
+    applyEpisode: vi.fn(async (input: ApplyEpisodeInput) => {
+      const key = keyOf(input.conversationId, input.personaId)
+      const existing =
+        memories.get(key) ?? emptyMemory(input.conversationId, input.personaId)
+      const memory: ConversationMemory = {
+        ...existing,
+        lastEpisodeTurn: input.endTurn,
+        ...(input.episode
+          ? {
+              episodes: [
+                ...(existing.episodes ?? []),
+                {
+                  id: `ep-${(existing.episodes ?? []).length}`,
+                  summary: input.episode.summary,
+                  emotionalIntensity: input.episode.emotionalIntensity,
+                  startTurn: input.startTurn,
+                  endTurn: input.endTurn,
+                  createdAt: 1
+                }
+              ]
+            }
+          : {})
+      }
+      memories.set(key, memory)
+      return { ok: true }
+    }),
+    applyTriples: vi.fn(async (input: ApplyTriplesInput) => {
+      const key = keyOf(input.conversationId, input.personaId)
+      const existing =
+        memories.get(key) ?? emptyMemory(input.conversationId, input.personaId)
+      const memory: ConversationMemory = {
+        ...existing,
+        triples: [
+          ...(existing.triples ?? []),
+          ...input.triples.map((triple, index) => ({
+            id: `kg-${index}`,
+            subject: triple.subject,
+            relation: triple.relation,
+            object: triple.object,
+            weight: triple.weight ?? 1,
+            createdAt: 1,
+            updatedAt: 1
+          }))
+        ]
+      }
+      memories.set(key, memory)
       return { ok: true }
     })
   }
@@ -409,7 +462,10 @@ describe('MemoryExtractor', () => {
     harness.extractor.schedule('c1', 'builtin:coder')
     await harness.extractor.drainForTest()
 
-    expect(harness.complete).toHaveBeenCalledTimes(1)
+    const consolidationCalls = harness.complete.mock.calls.filter((call) =>
+      call[0].messages[0].content.includes('记忆整合')
+    )
+    expect(consolidationCalls).toHaveLength(0)
     expect(harness.store.applyConsolidation).not.toHaveBeenCalled()
   })
 
@@ -465,5 +521,73 @@ describe('MemoryExtractor', () => {
     await harness.extractor.drainForTest()
 
     expect(harness.store.applyContradictions).not.toHaveBeenCalled()
+  })
+
+  it('情绪平稳时每 10 轮生成一段情节并推进游标', async () => {
+    const harness = createHarness({ messages: turnsOf(10) })
+    harness.complete.mockImplementation(async (params: CompleteParams) =>
+      params.messages[0].content.includes('情节回忆')
+        ? '{"summary":"这十轮围绕咖啡与搬家的闲聊，用户心情平稳","emotion":0.4,"keywords":["咖啡"]}'
+        : '[]'
+    )
+
+    harness.extractor.schedule('c1', 'builtin:coder')
+    await harness.extractor.drainForTest()
+
+    expect(harness.store.applyEpisode).toHaveBeenCalledTimes(1)
+    const input = harness.store.applyEpisode.mock.calls[0][0]
+    expect(input.startTurn).toBe(1)
+    expect(input.endTurn).toBe(10)
+    expect(input.episode?.summary).toContain('咖啡')
+    expect(input.episode?.emotionalIntensity).toBe(0.4)
+  })
+
+  it('窗口情绪浓烈时 6 轮即生成情节', async () => {
+    const harness = createHarness({
+      messages: turnsOf(6),
+      seedItems: [
+        seedItem({ id: 'hot', sourceTurnIndex: 1, emotionalIntensity: 0.9 })
+      ]
+    })
+    harness.complete.mockImplementation(async (params: CompleteParams) =>
+      params.messages[0].content.includes('情节回忆')
+        ? '{"summary":"用户激动地分享了录取喜讯","emotion":0.9}'
+        : '[]'
+    )
+
+    harness.extractor.schedule('c1', 'builtin:coder')
+    await harness.extractor.drainForTest()
+
+    expect(harness.store.applyEpisode).toHaveBeenCalledTimes(1)
+    expect(harness.store.applyEpisode.mock.calls[0][0].endTurn).toBe(6)
+  })
+
+  it('每 10 轮从新增事实中抽取实体关系三元组', async () => {
+    const harness = createHarness({ messages: turnsOf(10) })
+    harness.complete.mockImplementation(async (params: CompleteParams) => {
+      const prompt = params.messages[0].content
+      if (prompt.includes('知识图谱')) {
+        return '[{"subject":"妈妈","relation":"生日是","object":"10月16日"}]'
+      }
+      if (prompt.includes('情节回忆')) return '[]'
+      return '[{"kind":"detail","content":"用户妈妈的生日是10月16日"}]'
+    })
+
+    harness.extractor.schedule('c1', 'builtin:coder')
+    await harness.extractor.drainForTest()
+
+    expect(harness.store.applyTriples).toHaveBeenCalledTimes(1)
+    expect(harness.store.applyTriples.mock.calls[0][0].triples).toEqual([
+      { subject: '妈妈', relation: '生日是', object: '10月16日' }
+    ])
+  })
+
+  it('没有新增事实时不发起三元组抽取', async () => {
+    const harness = createHarness({ messages: turnsOf(10) })
+
+    harness.extractor.schedule('c1', 'builtin:coder')
+    await harness.extractor.drainForTest()
+
+    expect(harness.store.applyTriples).not.toHaveBeenCalled()
   })
 })

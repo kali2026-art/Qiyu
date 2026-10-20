@@ -3,8 +3,10 @@ import { readdir } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import type {
   ConversationMemory,
+  KnowledgeTriple,
   MemoryAddInput,
   MemoryDeleteInput,
+  MemoryEpisode,
   MemoryItem,
   MemoryKind,
   MemoryListResult,
@@ -40,6 +42,12 @@ import {
   CONSOLIDATION_INSIGHT_WEIGHT,
   type ConsolidationInsight
 } from './consolidate'
+import {
+  EPISODE_MAX_STORED,
+  EPISODE_SUMMARY_MAX_CHARS,
+  type EpisodeDraft
+} from './episode'
+import { KG_MAX_WEIGHT, mergeTriples, type TripleDraft } from './knowledge'
 import { mergeExtractedItems, rebalanceTiers } from './merge'
 import { personaKeyOf } from './persona-key'
 import { JACCARD_MERGE_THRESHOLD, jaccardSimilarity } from './score'
@@ -86,6 +94,26 @@ export interface ApplyContradictionsInput {
   conversationId: string
   personaId: string | null
   retiredIds: string[]
+}
+
+export interface ApplyEpisodeInput {
+  conversationId: string
+  personaId: string | null
+  episode: EpisodeDraft | null
+  startTurn: number
+  endTurn: number
+}
+
+export interface ApplyTriplesInput {
+  conversationId: string
+  personaId: string | null
+  triples: TripleDraft[]
+}
+
+export interface NoteActiveRecallInput {
+  conversationId: string
+  personaId: string | null
+  turn: number
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -144,6 +172,69 @@ function toItem(raw: unknown): MemoryItem | null {
     enabled: raw.enabled !== false,
     ...(category ?? {}),
     ...optionalMeta(raw),
+    createdAt: typeof raw.createdAt === 'number' ? raw.createdAt : 0,
+    updatedAt: typeof raw.updatedAt === 'number' ? raw.updatedAt : 0
+  }
+}
+
+function nonNegativeInt(value: unknown): number | null {
+  return typeof value === 'number' && Number.isFinite(value) && value >= 0
+    ? Math.floor(value)
+    : null
+}
+
+function toEpisode(raw: unknown): MemoryEpisode | null {
+  if (!isRecord(raw)) return null
+  const id = typeof raw.id === 'string' && raw.id ? raw.id : ''
+  const summary =
+    typeof raw.summary === 'string'
+      ? normalizeMemoryContent(raw.summary)
+      : ''
+  const startTurn = nonNegativeInt(raw.startTurn)
+  const endTurn = nonNegativeInt(raw.endTurn)
+  if (!id || !summary || startTurn === null || endTurn === null) return null
+
+  const episode: MemoryEpisode = {
+    id,
+    summary: Array.from(summary).slice(0, EPISODE_SUMMARY_MAX_CHARS).join(''),
+    emotionalIntensity: clampMemoryNumber(raw.emotionalIntensity, 0, 1) ?? 0,
+    startTurn,
+    endTurn,
+    createdAt: typeof raw.createdAt === 'number' ? raw.createdAt : 0
+  }
+  if (typeof raw.dominantEmotion === 'string') {
+    const emotion = normalizeMemoryContent(raw.dominantEmotion)
+    if (emotion) episode.dominantEmotion = emotion
+  }
+  const keywords = normalizeTriggers(raw.keywords)
+  if (keywords) episode.keywords = keywords
+  if (typeof raw.prevEpisodeId === 'string' && raw.prevEpisodeId) {
+    episode.prevEpisodeId = raw.prevEpisodeId
+  }
+  return episode
+}
+
+function toTriple(raw: unknown): KnowledgeTriple | null {
+  if (!isRecord(raw)) return null
+  const id = typeof raw.id === 'string' && raw.id ? raw.id : ''
+  const subject =
+    typeof raw.subject === 'string'
+      ? normalizeMemoryContent(raw.subject)
+      : ''
+  const relation =
+    typeof raw.relation === 'string'
+      ? normalizeMemoryContent(raw.relation)
+      : ''
+  const object =
+    typeof raw.object === 'string' ? normalizeMemoryContent(raw.object) : ''
+  if (!id || !subject || !relation || !object) return null
+
+  return {
+    id,
+    subject,
+    relation,
+    object,
+    weight: clampMemoryNumber(raw.weight, 0, KG_MAX_WEIGHT) ?? 1,
     createdAt: typeof raw.createdAt === 'number' ? raw.createdAt : 0,
     updatedAt: typeof raw.updatedAt === 'number' ? raw.updatedAt : 0
   }
@@ -468,6 +559,89 @@ export class MemoryStore {
     })
   }
 
+  async applyEpisode(input: ApplyEpisodeInput): Promise<{ ok: boolean }> {
+    const file = this.fileOf(input.conversationId, input.personaId)
+    return this.queue.run(file, async () => {
+      const { memory, corrupted } = await this.readAt(
+        file,
+        input.conversationId,
+        input.personaId
+      )
+      if (corrupted) return { ok: false }
+
+      // 无论本段是否产出摘要都推进游标，避免同一窗口反复调用模型
+      memory.lastEpisodeTurn = input.endTurn
+      if (input.episode) {
+        const episodes = memory.episodes ?? []
+        const previous = episodes[episodes.length - 1]
+        episodes.push({
+          id: this.createId(),
+          summary: input.episode.summary,
+          emotionalIntensity: input.episode.emotionalIntensity,
+          ...(input.episode.dominantEmotion
+            ? { dominantEmotion: input.episode.dominantEmotion }
+            : {}),
+          ...(input.episode.keywords
+            ? { keywords: input.episode.keywords }
+            : {}),
+          ...(previous ? { prevEpisodeId: previous.id } : {}),
+          startTurn: input.startTurn,
+          endTurn: input.endTurn,
+          createdAt: this.now()
+        })
+        if (episodes.length > EPISODE_MAX_STORED) {
+          episodes.splice(0, episodes.length - EPISODE_MAX_STORED)
+        }
+        memory.episodes = episodes
+      }
+      await this.write(memory)
+      return { ok: true }
+    })
+  }
+
+  async applyTriples(input: ApplyTriplesInput): Promise<{ ok: boolean }> {
+    const file = this.fileOf(input.conversationId, input.personaId)
+    return this.queue.run(file, async () => {
+      const { memory, corrupted } = await this.readAt(
+        file,
+        input.conversationId,
+        input.personaId
+      )
+      if (corrupted) return { ok: false }
+      if (input.triples.length === 0) return { ok: true }
+
+      const merged = mergeTriples({
+        existing: memory.triples ?? [],
+        incoming: input.triples,
+        now: this.now(),
+        createId: this.createId
+      })
+      if (merged.added === 0 && merged.bumped === 0) return { ok: true }
+
+      memory.triples = merged.triples
+      await this.write(memory)
+      return { ok: true }
+    })
+  }
+
+  async noteActiveRecall(
+    input: NoteActiveRecallInput
+  ): Promise<{ ok: boolean }> {
+    const file = this.fileOf(input.conversationId, input.personaId)
+    return this.queue.run(file, async () => {
+      const { memory, corrupted } = await this.readAt(
+        file,
+        input.conversationId,
+        input.personaId
+      )
+      if (corrupted) return { ok: false }
+
+      memory.lastActiveRecallTurn = input.turn
+      await this.write(memory)
+      return { ok: true }
+    })
+  }
+
   private fileOf(conversationId: string, personaId: string | null): string {
     if (!isValidConversationId(conversationId)) {
       throw new AppError('not_found', '会话不存在')
@@ -538,9 +712,33 @@ export class MemoryStore {
         raw.lastConsolidatedTurn >= 0
           ? { lastConsolidatedTurn: Math.floor(raw.lastConsolidatedTurn) }
           : {}),
+        ...(nonNegativeInt(raw.lastEpisodeTurn) !== null
+          ? { lastEpisodeTurn: nonNegativeInt(raw.lastEpisodeTurn) as number }
+          : {}),
+        ...(nonNegativeInt(raw.lastActiveRecallTurn) !== null
+          ? {
+              lastActiveRecallTurn: nonNegativeInt(
+                raw.lastActiveRecallTurn
+              ) as number
+            }
+          : {}),
         items: raw.items
           .map(toItem)
-          .filter((item): item is MemoryItem => item !== null)
+          .filter((item): item is MemoryItem => item !== null),
+        ...(Array.isArray(raw.episodes)
+          ? {
+              episodes: raw.episodes
+                .map(toEpisode)
+                .filter((episode): episode is MemoryEpisode => episode !== null)
+            }
+          : {}),
+        ...(Array.isArray(raw.triples)
+          ? {
+              triples: raw.triples
+                .map(toTriple)
+                .filter((triple): triple is KnowledgeTriple => triple !== null)
+            }
+          : {})
       },
       corrupted: false,
       exists: true

@@ -72,12 +72,38 @@ export interface MemoryItem {
   updatedAt: number
 }
 
+export interface MemoryEpisode {
+  id: string
+  summary: string
+  emotionalIntensity: number
+  dominantEmotion?: string
+  keywords?: string[]
+  prevEpisodeId?: string
+  startTurn: number
+  endTurn: number
+  createdAt: number
+}
+
+export interface KnowledgeTriple {
+  id: string
+  subject: string
+  relation: string
+  object: string
+  weight: number
+  createdAt: number
+  updatedAt: number
+}
+
 export interface ConversationMemory {
   conversationId: string
   personaId: string | null
   lastExtractedMessageId: string | null
   lastConsolidatedTurn?: number
+  lastEpisodeTurn?: number
+  lastActiveRecallTurn?: number
   items: MemoryItem[]
+  episodes?: MemoryEpisode[]
+  triples?: KnowledgeTriple[]
 }
 
 export interface MemoryItemInput {

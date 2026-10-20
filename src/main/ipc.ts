@@ -28,6 +28,12 @@ import {
   testImageConnection
 } from './image/connect'
 import { ImageService } from './image/service'
+import {
+  pickActiveRecallItem,
+  renderActiveRecallBlock,
+  shouldAttemptActiveRecall
+} from './memory/active-recall'
+import { completedTurns } from './memory/extractor'
 import { createMemoryHandlers } from './memory/handlers'
 import { buildMemoryBlock } from './memory/inject'
 import type { MemoryStore } from './memory/store'
@@ -420,14 +426,40 @@ export function registerIpc(deps: IpcDeps): void {
 
     const persona = configStore.getPersona(updated.personaId)
     const memory = await memoryStore.read(updated.id, updated.personaId)
+    const now = Date.now()
+    const completed = completedTurns(updated.messages, updated.personaId)
+
+    // 主动回忆：隔满 8 轮后以 15% 概率唤起一条旧事，交给模型自然提起
+    let activeRecallBlock: string | null = null
+    if (
+      shouldAttemptActiveRecall(
+        completed,
+        memory.memory.lastActiveRecallTurn,
+        Math.random
+      )
+    ) {
+      const recalled = pickActiveRecallItem(memory.memory.items, now)
+      if (recalled) {
+        activeRecallBlock = renderActiveRecallBlock(recalled)
+        await memoryStore.noteActiveRecall({
+          conversationId: updated.id,
+          personaId: updated.personaId,
+          turn: completed
+        })
+      }
+    }
+
     const messages = buildContextMessages({
       messages: updated.messages,
       personaPrompt: persona?.systemPrompt,
       stickerInstruction: buildStickerInstruction(stickerService.list()),
       memoryBlock: buildMemoryBlock(memory.memory.items, {
         query: input.content,
-        now: Date.now()
-      })
+        now,
+        episodes: memory.memory.episodes,
+        triples: memory.memory.triples
+      }),
+      activeRecallBlock
     })
 
     void runStream({

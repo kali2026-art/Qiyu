@@ -1,9 +1,13 @@
 import { estimateTokens } from '../../shared/tokens'
 import {
   MEMORY_INJECT_TOKENS,
+  type KnowledgeTriple,
+  type MemoryEpisode,
   type MemoryItem,
   type MemoryKind
 } from '../../shared/types'
+import { pickEpisodesForInjection } from './episode'
+import { pickTriplesForInjection } from './knowledge'
 import { isInjectable, searchScore } from './score'
 
 const HEADER =
@@ -19,6 +23,8 @@ const ORDER: MemoryKind[] = ['core', 'detail']
 export interface MemoryInjectOptions {
   query?: string
   now?: number
+  episodes?: MemoryEpisode[]
+  triples?: KnowledgeTriple[]
 }
 
 export function renderMemorySection(
@@ -66,6 +72,22 @@ export function buildMemoryBlock(
       sections.push(renderMemorySection(kind, contents))
     }
   }
+
+  const episodes = pickEpisodesForInjection(options.episodes ?? [], {
+    query: options.query
+  })
+  if (episodes.length > 0) {
+    sections.push(['【情节】', ...episodes.map((summary) => `- ${summary}`)].join('\n'))
+  }
+
+  const triples = pickTriplesForInjection(
+    options.triples ?? [],
+    options.query ?? ''
+  )
+  if (triples.length > 0) {
+    sections.push(['【关系图谱】', ...triples.map((line) => `- ${line}`)].join('\n'))
+  }
+
   if (sections.length === 0) return null
   return [HEADER, ...sections].join('\n\n')
 }

@@ -20,17 +20,34 @@ import {
   weakerOfPair
 } from './contradiction'
 import {
+  buildEpisodeMessages,
+  parseEpisodeOutput,
+  shouldGenerateEpisode,
+  windowEmotionIntensity
+} from './episode'
+import {
   buildExtractionMessages,
   collectTurns,
   meetsExtractionThreshold,
   parseExtractionOutput
 } from './extract'
+import {
+  buildTripleExtractionMessages,
+  KG_EXTRACTION_INTERVAL_TURNS,
+  KG_EXTRACTION_MAX_FACTS,
+  parseTripleOutput
+} from './knowledge'
 import type { MemoryStore } from './store'
 
 export interface MemoryExtractorDeps {
   store: Pick<
     MemoryStore,
-    'read' | 'applyExtraction' | 'applyConsolidation' | 'applyContradictions'
+    | 'read'
+    | 'applyExtraction'
+    | 'applyConsolidation'
+    | 'applyContradictions'
+    | 'applyEpisode'
+    | 'applyTriples'
   >
   repo: Pick<ConversationRepo, 'get'>
   configStore: Pick<ConfigStore, 'getProfileSecret'>
@@ -42,7 +59,7 @@ export interface MemoryExtractorDeps {
 
 export const ARCHIVE_EVERY_TURNS = 10
 
-function completedTurns(
+export function completedTurns(
   messages: ChatMessage[],
   personaId: string | null
 ): number {
@@ -158,6 +175,21 @@ export class MemoryExtractor {
       completed,
       profile
     )
+    await this.generateEpisode(
+      conversationId,
+      personaId,
+      result.memory,
+      conversation.messages,
+      completed,
+      profile
+    )
+    await this.extractTriples(
+      conversationId,
+      personaId,
+      result.memory,
+      completed,
+      profile
+    )
 
     if (!this.deps.onArchive) return
     if (completed === 0 || completed % ARCHIVE_EVERY_TURNS !== 0) return
@@ -236,6 +268,85 @@ export class MemoryExtractor {
         conversationId,
         personaId,
         retiredIds
+      })
+    } catch (error) {
+      this.deps.onError?.(error)
+    }
+  }
+
+  /** 情节记忆：情绪浓烈时 6 轮一段，平稳时 10 轮一段，LLM 压缩成 ≤200 字摘要。 */
+  private async generateEpisode(
+    conversationId: string,
+    personaId: string | null,
+    memory: ConversationMemory,
+    messages: ChatMessage[],
+    completed: number,
+    profile: ChatProfileSecret
+  ): Promise<void> {
+    const lastTurn = memory.lastEpisodeTurn ?? 0
+    const emotion = windowEmotionIntensity(memory.items, lastTurn)
+    if (!shouldGenerateEpisode(completed, memory.lastEpisodeTurn, emotion)) {
+      return
+    }
+
+    const windowTurns = collectTurns(messages, personaId, null).slice(lastTurn)
+    if (windowTurns.length === 0) return
+
+    try {
+      const raw = await this.deps.chatService.complete({
+        profile,
+        messages: buildEpisodeMessages(windowTurns),
+        temperature: 0.2,
+        maxTokens: 300
+      })
+      await this.deps.store.applyEpisode({
+        conversationId,
+        personaId,
+        episode: parseEpisodeOutput(raw),
+        startTurn: lastTurn + 1,
+        endTurn: completed
+      })
+    } catch (error) {
+      this.deps.onError?.(error)
+    }
+  }
+
+  /** 知识图谱：每 10 轮从这段时间新增的事实里抽取实体-关系三元组。 */
+  private async extractTriples(
+    conversationId: string,
+    personaId: string | null,
+    memory: ConversationMemory,
+    completed: number,
+    profile: ChatProfileSecret
+  ): Promise<void> {
+    if (completed === 0 || completed % KG_EXTRACTION_INTERVAL_TURNS !== 0) {
+      return
+    }
+
+    const facts = memory.items
+      .filter(
+        (item) =>
+          item.enabled &&
+          item.sourceTurnIndex !== undefined &&
+          item.sourceTurnIndex > completed - KG_EXTRACTION_INTERVAL_TURNS
+      )
+      .map((item) => item.content)
+    const unique = [...new Set(facts)].slice(0, KG_EXTRACTION_MAX_FACTS)
+    if (unique.length === 0) return
+
+    try {
+      const raw = await this.deps.chatService.complete({
+        profile,
+        messages: buildTripleExtractionMessages(unique),
+        temperature: 0.2,
+        maxTokens: 300
+      })
+      const triples = parseTripleOutput(raw)
+      if (!triples) return
+      await this.deps.store.applyTriples({
+        conversationId,
+        personaId,
+        triples
       })
     } catch (error) {
       this.deps.onError?.(error)

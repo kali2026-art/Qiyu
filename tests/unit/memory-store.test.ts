@@ -518,4 +518,185 @@ describe('MemoryStore', () => {
       after.memory.items.find((entry) => entry.id === 'm2')?.status
     ).toBeUndefined()
   })
+
+  it('applyEpisode 追加情节、串成链表并推进游标', async () => {
+    const s = store()
+    await s.applyEpisode({
+      conversationId: 'c1',
+      personaId: null,
+      episode: { summary: '第一段', emotionalIntensity: 0.3 },
+      startTurn: 1,
+      endTurn: 6
+    })
+    await s.applyEpisode({
+      conversationId: 'c1',
+      personaId: null,
+      episode: {
+        summary: '第二段',
+        emotionalIntensity: 0.7,
+        dominantEmotion: '开心',
+        keywords: ['搬家']
+      },
+      startTurn: 7,
+      endTurn: 12
+    })
+
+    const { memory } = await s.read('c1', null)
+    expect(memory.lastEpisodeTurn).toBe(12)
+    expect(memory.episodes).toHaveLength(2)
+    expect(memory.episodes?.[1].prevEpisodeId).toBe(memory.episodes?.[0].id)
+    expect(memory.episodes?.[1]).toMatchObject({
+      summary: '第二段',
+      emotionalIntensity: 0.7,
+      dominantEmotion: '开心',
+      keywords: ['搬家'],
+      startTurn: 7,
+      endTurn: 12
+    })
+  })
+
+  it('applyEpisode 没有摘要时只推进游标', async () => {
+    const s = store()
+    await s.applyEpisode({
+      conversationId: 'c1',
+      personaId: null,
+      episode: null,
+      startTurn: 1,
+      endTurn: 10
+    })
+
+    const { memory } = await s.read('c1', null)
+    expect(memory.lastEpisodeTurn).toBe(10)
+    expect(memory.episodes ?? []).toHaveLength(0)
+  })
+
+  it('applyEpisode 超出容量时丢弃最旧情节', async () => {
+    const file = join(
+      dataDir,
+      'memories',
+      'c1',
+      `${personaKeyOf(null)}.json`
+    )
+    await mkdir(dirname(file), { recursive: true })
+    const episodes = Array.from({ length: 100 }, (_, index) => ({
+      id: `ep-${index + 1}`,
+      summary: `第${index + 1}段`,
+      emotionalIntensity: 0,
+      startTurn: 1,
+      endTurn: 1,
+      createdAt: 1
+    }))
+    await writeFile(
+      file,
+      JSON.stringify({
+        conversationId: 'c1',
+        personaId: null,
+        lastExtractedMessageId: null,
+        items: [],
+        episodes
+      }),
+      'utf8'
+    )
+
+    const s = store()
+    await s.applyEpisode({
+      conversationId: 'c1',
+      personaId: null,
+      episode: { summary: '新一段', emotionalIntensity: 0.5 },
+      startTurn: 2,
+      endTurn: 8
+    })
+
+    const { memory } = await s.read('c1', null)
+    expect(memory.episodes).toHaveLength(100)
+    expect(memory.episodes?.[0].id).toBe('ep-2')
+    expect(memory.episodes?.[99].summary).toBe('新一段')
+    expect(memory.episodes?.[99].prevEpisodeId).toBe('ep-100')
+  })
+
+  it('applyTriples 写入三元组，同键重复时加权并刷新时间', async () => {
+    const s = store()
+    await s.applyTriples({
+      conversationId: 'c1',
+      personaId: null,
+      triples: [
+        { subject: '妈妈', relation: '生日是', object: '10月16日', weight: 2 }
+      ]
+    })
+    await s.applyTriples({
+      conversationId: 'c1',
+      personaId: null,
+      triples: [{ subject: ' 妈妈 ', relation: '生日是', object: '10月16日' }]
+    })
+
+    const { memory } = await s.read('c1', null)
+    expect(memory.triples).toHaveLength(1)
+    expect(memory.triples?.[0]).toMatchObject({
+      subject: '妈妈',
+      relation: '生日是',
+      object: '10月16日',
+      weight: 2.5
+    })
+  })
+
+  it('noteActiveRecall 持久化最近主动回忆轮次', async () => {
+    const s = store()
+    await s.noteActiveRecall({ conversationId: 'c1', personaId: null, turn: 9 })
+
+    const { memory } = await s.read('c1', null)
+    expect(memory.lastActiveRecallTurn).toBe(9)
+  })
+
+  it('读取时丢弃非法的情节与三元组条目', async () => {
+    const file = join(
+      dataDir,
+      'memories',
+      'c1',
+      `${personaKeyOf(null)}.json`
+    )
+    await mkdir(dirname(file), { recursive: true })
+    await writeFile(
+      file,
+      JSON.stringify({
+        conversationId: 'c1',
+        personaId: null,
+        lastExtractedMessageId: null,
+        items: [],
+        lastEpisodeTurn: 6,
+        lastActiveRecallTurn: 3,
+        episodes: [
+          {
+            id: 'e1',
+            summary: '一段情节',
+            emotionalIntensity: 0.5,
+            startTurn: 1,
+            endTurn: 6,
+            createdAt: 1
+          },
+          { id: '', summary: '缺 id' },
+          'junk'
+        ],
+        triples: [
+          {
+            id: 't1',
+            subject: '妈妈',
+            relation: '生日是',
+            object: '10月16日',
+            weight: 99,
+            createdAt: 1,
+            updatedAt: 1
+          },
+          { id: 't2', subject: '' }
+        ]
+      }),
+      'utf8'
+    )
+
+    const { memory } = await store().read('c1', null)
+    expect(memory.lastEpisodeTurn).toBe(6)
+    expect(memory.lastActiveRecallTurn).toBe(3)
+    expect(memory.episodes).toHaveLength(1)
+    expect(memory.triples).toHaveLength(1)
+    expect(memory.triples?.[0].weight).toBe(5)
+  })
 })
