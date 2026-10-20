@@ -5,6 +5,7 @@ import type {
   ChatMessage,
   Conversation,
   ConversationSummary,
+  DiaryEntry,
   ImageProfileInput,
   ImageProfileView,
   MemoryItemInput,
@@ -38,6 +39,13 @@ export interface GenerateImageOptions {
   truncateAt?: number
 }
 
+export interface DiaryEditInput {
+  date: string
+  title: string
+  content: string
+  mood?: string
+}
+
 export interface ChatState {
   initialized: boolean
   config: AppConfigView | null
@@ -57,6 +65,11 @@ export interface ChatState {
   memory: MemoryListResult | null
   memoryOpen: boolean
   memoryError: string | null
+  diaryOpen: boolean
+  diaryPersonaId: string | null
+  diaries: DiaryEntry[]
+  diaryLoading: boolean
+  diaryError: string | null
   init: () => Promise<void>
   reloadConfig: () => Promise<void>
   reloadConversations: () => Promise<void>
@@ -74,6 +87,13 @@ export interface ChatState {
   exportArchive: () => Promise<string>
   rebuildIndex: () => Promise<string>
   saveMemoryFromMessage: (messageId: string) => Promise<string>
+  openDiary: () => void
+  closeDiary: () => void
+  setDiaryPersona: (personaId: string | null) => Promise<void>
+  reloadDiaries: () => Promise<void>
+  generateDiary: (date: string) => Promise<string | null>
+  updateDiary: (input: DiaryEditInput) => Promise<string | null>
+  deleteDiary: (date: string) => Promise<void>
   toggleSidebar: () => Promise<void>
   setProfile: (profileId: string) => Promise<void>
   setPersona: (personaId: string | null) => Promise<void>
@@ -165,6 +185,11 @@ export const useChatStore = create<ChatState>((set, get) => ({
   memory: null,
   memoryOpen: false,
   memoryError: null,
+  diaryOpen: false,
+  diaryPersonaId: null,
+  diaries: [],
+  diaryLoading: false,
+  diaryError: null,
 
   init: async () => {
     if (get().initialized) return
@@ -295,6 +320,13 @@ export const useChatStore = create<ChatState>((set, get) => ({
         return
       }
       void get().reloadMemory()
+    })
+
+    window.api.onDiaryUpdated(({ personaId }) => {
+      const state = get()
+      if (state.diaryOpen && state.diaryPersonaId === personaId) {
+        void state.reloadDiaries()
+      }
     })
 
     await get().reloadConfig()
@@ -566,6 +598,83 @@ export const useChatStore = create<ChatState>((set, get) => ({
       return name ? `已存入「${name}」的记忆` : '已存入记忆'
     } catch (error) {
       return errorText(error)
+    }
+  },
+
+  openDiary: () => {
+    const personaId = get().current?.personaId ?? null
+    set({ diaryOpen: true, diaryPersonaId: personaId })
+    void get().reloadDiaries()
+  },
+
+  closeDiary: () => set({ diaryOpen: false }),
+
+  setDiaryPersona: async (personaId) => {
+    if (get().diaryPersonaId === personaId) return
+    set({ diaryPersonaId: personaId, diaries: [], diaryError: null })
+    await get().reloadDiaries()
+  },
+
+  reloadDiaries: async () => {
+    const personaId = get().diaryPersonaId
+    set({ diaryLoading: true, diaryError: null })
+
+    try {
+      const result = await window.api.listDiaries(personaId)
+      if (get().diaryPersonaId !== personaId) return
+      set({ diaries: result.entries, diaryLoading: false })
+    } catch (error) {
+      if (get().diaryPersonaId !== personaId) return
+      set({ diaryError: errorText(error), diaryLoading: false })
+    }
+  },
+
+  generateDiary: async (date) => {
+    const personaId = get().diaryPersonaId
+
+    try {
+      const result = await window.api.generateDiary(personaId, date)
+      if (get().diaryPersonaId !== personaId) return null
+      if (!result) return '这一天还没有足够的对话'
+
+      set((state) => ({
+        diaries: [result.entry, ...state.diaries.filter((item) => item.date !== date)].sort(
+          (a, b) => b.date.localeCompare(a.date)
+        ),
+        diaryError: null
+      }))
+      return null
+    } catch (error) {
+      return errorText(error)
+    }
+  },
+
+  updateDiary: async (input) => {
+    const personaId = get().diaryPersonaId
+
+    try {
+      const entry = await window.api.updateDiary({ personaId, ...input })
+      if (get().diaryPersonaId !== personaId) return null
+
+      set((state) => ({
+        diaries: state.diaries.map((item) => (item.date === entry.date ? entry : item)),
+        diaryError: null
+      }))
+      return null
+    } catch (error) {
+      return errorText(error)
+    }
+  },
+
+  deleteDiary: async (date) => {
+    const personaId = get().diaryPersonaId
+
+    try {
+      await window.api.deleteDiary(personaId, date)
+      if (get().diaryPersonaId !== personaId) return
+      set((state) => ({ diaries: state.diaries.filter((item) => item.date !== date) }))
+    } catch (error) {
+      set({ diaryError: errorText(error) })
     }
   },
 

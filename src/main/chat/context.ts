@@ -9,6 +9,7 @@ export interface ContextInput {
   stickerInstruction?: string | null
   memoryBlock?: string | null
   activeRecallBlock?: string | null
+  diaryBlock?: string | null
   messages: ChatMessage[]
   budget?: number
 }
@@ -38,7 +39,12 @@ export function buildContextMessages(
   const instruction = [input.personaPrompt, input.stickerInstruction]
     .filter(nonEmpty)
     .join('\n\n')
-  const systemText = [instruction, input.memoryBlock, input.activeRecallBlock]
+  const systemText = [
+    instruction,
+    input.memoryBlock,
+    input.activeRecallBlock,
+    input.diaryBlock
+  ]
     .filter(nonEmpty)
     .join('\n\n')
 

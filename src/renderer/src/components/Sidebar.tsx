@@ -9,6 +9,8 @@ export interface SidebarProps {
   onSelect: (id: string) => void
   onRename: (id: string, title: string) => void
   onDelete: (id: string) => void
+  diaryOpen: boolean
+  onOpenDiary: () => void
   onOpenSettings: () => void
 }
 
@@ -20,6 +22,8 @@ export default function Sidebar({
   onSelect,
   onRename,
   onDelete,
+  diaryOpen,
+  onOpenDiary,
   onOpenSettings
 }: SidebarProps): JSX.Element {
   const [menuId, setMenuId] = useState<string | null>(null)
@@ -150,6 +154,19 @@ export default function Sidebar({
       </nav>
 
       <div className="border-t border-line p-2">
+        <button
+          type="button"
+          aria-label="打开日记"
+          title="日记"
+          aria-current={diaryOpen ? 'page' : undefined}
+          onClick={onOpenDiary}
+          className={`flex h-9 w-full items-center justify-center gap-2 rounded-md text-sm hover:bg-accent-soft/60 hover:text-ink ${
+            diaryOpen ? 'bg-accent-soft text-ink' : 'text-ink-secondary'
+          }`}
+        >
+          <span aria-hidden="true">✎</span>
+          {!collapsed && <span>日记</span>}
+        </button>
         <button
           type="button"
           aria-label="打开设置"

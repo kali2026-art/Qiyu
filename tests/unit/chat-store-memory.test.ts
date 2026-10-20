@@ -114,7 +114,8 @@ function createApi() {
     onMemoryUpdated: vi.fn((callback: (payload: MemoryUpdatedPayload) => void) => {
       memoryUpdated = callback
       return () => {}
-    })
+    }),
+    onDiaryUpdated: vi.fn((_callback: (payload: unknown) => void) => () => {})
   }
 }
 

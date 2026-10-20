@@ -66,6 +66,13 @@ const api: AppApi = {
   exportMemoryArchive: () => ipcRenderer.invoke('memory:exportArchive'),
   rebuildMemoryIndex: () => ipcRenderer.invoke('memory:rebuildIndex'),
   onMemoryUpdated: (callback) => subscribe('memory:updated', callback),
+  listDiaries: (personaId) => ipcRenderer.invoke('diary:list', { personaId }),
+  generateDiary: (personaId, date) =>
+    ipcRenderer.invoke('diary:generate', { personaId, date }),
+  updateDiary: (input) => ipcRenderer.invoke('diary:update', input),
+  deleteDiary: (personaId, date) =>
+    ipcRenderer.invoke('diary:delete', { personaId, date }),
+  onDiaryUpdated: (callback) => subscribe('diary:updated', callback),
   revealImage: (conversationId: string, file: string) =>
     ipcRenderer.invoke('image:reveal', { conversationId, file })
 }

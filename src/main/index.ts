@@ -2,6 +2,8 @@ import { app, BrowserWindow, protocol, net, session, shell, safeStorage } from '
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { ChatService } from './chat/service'
+import { DiaryService } from './diary/service'
+import { DiaryStore } from './diary/store'
 import { registerIpc } from './ipc'
 import { resolveMediaPath } from './media'
 import { exportMemoryArchive } from './memory/archive'
@@ -71,6 +73,7 @@ async function bootstrap(): Promise<void> {
 
   const memoryStore = new MemoryStore(dataDir)
   const chatService = new ChatService()
+  const diaryStore = new DiaryStore(dataDir)
   const exportArchive = (): Promise<MemoryArchiveResult> =>
     exportMemoryArchive({ dataDir, memoryStore, repo, configStore })
   const rebuildIndex = (): Promise<MemoryRebuildResult> =>
@@ -89,6 +92,19 @@ async function bootstrap(): Promise<void> {
     onArchive: exportArchive,
     onError: (error) => {
       console.error('记忆抽取失败', error)
+    }
+  })
+
+  const diaryService = new DiaryService({
+    store: diaryStore,
+    repo,
+    configStore,
+    chatService,
+    onUpdated: (personaId) => {
+      mainWindow?.webContents.send('diary:updated', { personaId })
+    },
+    onError: (error) => {
+      console.error('日记生成失败', error)
     }
   })
 
@@ -129,6 +145,7 @@ async function bootstrap(): Promise<void> {
     chatService,
     stickerService: new StickerService(stickersDir, builtinStickersDir, configStore),
     memoryStore,
+    diaryService,
     imagesRoot: imagesDir,
     getWindow: () => mainWindow,
     exportArchive,
@@ -139,6 +156,18 @@ async function bootstrap(): Promise<void> {
   })
 
   createWindow()
+
+  // 启动后补写缺失的日记，失败只记录日志，不阻塞使用
+  void diaryService.backfill().then(
+    ({ generated, failed }) => {
+      if (generated > 0 || failed > 0) {
+        console.log(`日记补写完成：生成 ${generated} 篇，失败 ${failed} 篇`)
+      }
+    },
+    (error) => {
+      console.error('日记补写失败', error)
+    }
+  )
 
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow()

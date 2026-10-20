@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react'
 import ChatHeader from './components/ChatHeader'
 import Composer from './components/Composer'
+import DiaryView from './components/DiaryView'
 import EmptyState from './components/EmptyState'
 import MemoryDrawer from './components/MemoryDrawer'
 import MessageList from './components/MessageList'
@@ -43,60 +44,79 @@ export default function App(): JSX.Element {
         onSelect={(id) => void store.selectConversation(id)}
         onRename={(id, value) => void store.renameConversation(id, value)}
         onDelete={(id) => void store.deleteConversation(id)}
+        diaryOpen={store.diaryOpen}
+        onOpenDiary={store.openDiary}
         onOpenSettings={store.openSettings}
       />
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <ChatHeader
-          collapsed={store.sidebarCollapsed}
-          title={current?.title ?? '新对话'}
-          profiles={profiles}
-          activeProfileId={current?.profileId ?? store.activeProfile?.id ?? null}
-          personas={personas}
-          currentPersonaId={current?.personaId ?? null}
-          onToggleSidebar={() => void store.toggleSidebar()}
-          onChangeProfile={(id) => void store.setProfile(id)}
-          onChangePersona={(id) => void store.setPersona(id)}
-          onOpenSettings={store.openSettings}
-          memoryCount={store.memory?.items.length ?? 0}
-          memoryDisabled={!current}
-          onOpenMemory={store.openMemory}
-          memoryButtonRef={memoryButtonRef}
-        />
-
-        <main aria-label="消息区" className="min-h-0 flex-1">
-          {current && current.messages.length > 0 ? (
-            <MessageList
-              messages={current.messages}
-              streamingMessageId={store.streams[current.id]?.messageId ?? null}
-              onRegenerate={(id) => void store.regenerate(id)}
-              onEditAndResend={(id, content) => void store.editAndResend(id, content)}
-              onSaveMemory={store.saveMemoryFromMessage}
+        {store.diaryOpen ? (
+          <DiaryView
+            personas={personas}
+            personaId={store.diaryPersonaId}
+            entries={store.diaries}
+            loading={store.diaryLoading}
+            error={store.diaryError}
+            onClose={store.closeDiary}
+            onChangePersona={(id) => void store.setDiaryPersona(id)}
+            onGenerate={store.generateDiary}
+            onSave={store.updateDiary}
+            onDelete={store.deleteDiary}
+          />
+        ) : (
+          <>
+            <ChatHeader
+              collapsed={store.sidebarCollapsed}
+              title={current?.title ?? '新对话'}
+              profiles={profiles}
+              activeProfileId={current?.profileId ?? store.activeProfile?.id ?? null}
+              personas={personas}
+              currentPersonaId={current?.personaId ?? null}
+              onToggleSidebar={() => void store.toggleSidebar()}
+              onChangeProfile={(id) => void store.setProfile(id)}
+              onChangePersona={(id) => void store.setPersona(id)}
+              onOpenSettings={store.openSettings}
+              memoryCount={store.memory?.items.length ?? 0}
+              memoryDisabled={!current}
+              onOpenMemory={store.openMemory}
+              memoryButtonRef={memoryButtonRef}
             />
-          ) : (
-            <EmptyState
-              hasProfile={Boolean(store.activeProfile)}
-              onPick={store.setDraft}
+
+            <main aria-label="消息区" className="min-h-0 flex-1">
+              {current && current.messages.length > 0 ? (
+                <MessageList
+                  messages={current.messages}
+                  streamingMessageId={store.streams[current.id]?.messageId ?? null}
+                  onRegenerate={(id) => void store.regenerate(id)}
+                  onEditAndResend={(id, content) => void store.editAndResend(id, content)}
+                  onSaveMemory={store.saveMemoryFromMessage}
+                />
+              ) : (
+                <EmptyState
+                  hasProfile={Boolean(store.activeProfile)}
+                  onPick={store.setDraft}
+                  onOpenSettings={store.openSettings}
+                />
+              )}
+            </main>
+
+            <Composer
+              value={store.draft}
+              disabled={!canSend}
+              busy={busy}
+              streaming={streaming}
+              mode={store.imageMode}
+              imageProfileName={store.activeImageProfile?.name ?? null}
+              stickers={store.stickers}
+              onChange={store.setDraft}
+              onSend={() => void store.sendMessage(store.draft)}
+              onStop={() => void store.stopGenerating()}
+              onSendSticker={(sticker) => void store.sendSticker(sticker)}
+              onModeChange={store.setImageMode}
               onOpenSettings={store.openSettings}
             />
-          )}
-        </main>
-
-        <Composer
-          value={store.draft}
-          disabled={!canSend}
-          busy={busy}
-          streaming={streaming}
-          mode={store.imageMode}
-          imageProfileName={store.activeImageProfile?.name ?? null}
-          stickers={store.stickers}
-          onChange={store.setDraft}
-          onSend={() => void store.sendMessage(store.draft)}
-          onStop={() => void store.stopGenerating()}
-          onSendSticker={(sticker) => void store.sendSticker(sticker)}
-          onModeChange={store.setImageMode}
-          onOpenSettings={store.openSettings}
-        />
+          </>
+        )}
       </div>
 
       <MemoryDrawer

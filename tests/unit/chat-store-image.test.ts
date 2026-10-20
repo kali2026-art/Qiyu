@@ -98,7 +98,8 @@ function createApi() {
       limits: { core: 60, detail: 300 },
       corrupted: false
     })),
-    onMemoryUpdated: vi.fn((_callback: (payload: unknown) => void) => () => {})
+    onMemoryUpdated: vi.fn((_callback: (payload: unknown) => void) => () => {}),
+    onDiaryUpdated: vi.fn((_callback: (payload: unknown) => void) => () => {})
   }
 }
 

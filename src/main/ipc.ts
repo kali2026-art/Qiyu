@@ -6,6 +6,7 @@ import type {
   ChatProfileSecret,
   ChatRequestMessage,
   Conversation,
+  DiaryUpdateInput,
   ImageGenerateInput,
   ImageProfileInput,
   MemoryAddInput,
@@ -22,6 +23,7 @@ import { buildContextMessages } from './chat/context'
 import { buildStickerInstruction } from './chat/prompt'
 import { ChatService } from './chat/service'
 import { DEFAULT_CONVERSATION_TITLE, deriveTitle } from './chat/title'
+import type { DiaryService } from './diary/service'
 import { AppError, mapFetchError } from './errors'
 import {
   listComfyCheckpoints,
@@ -49,6 +51,7 @@ export interface IpcDeps {
   chatService: ChatService
   stickerService: StickerService
   memoryStore: MemoryStore
+  diaryService: DiaryService
   imagesRoot: string
   getWindow: () => BrowserWindow | null
   exportArchive: () => Promise<MemoryArchiveResult>
@@ -76,6 +79,7 @@ export function registerIpc(deps: IpcDeps): void {
     chatService,
     stickerService,
     memoryStore,
+    diaryService,
     imagesRoot,
     getWindow,
     exportArchive,
@@ -389,6 +393,27 @@ export function registerIpc(deps: IpcDeps): void {
   ipcMain.handle('memory:exportArchive', () => exportArchive())
   ipcMain.handle('memory:rebuildIndex', () => rebuildIndex())
 
+  ipcMain.handle(
+    'diary:list',
+    (_event, { personaId }: { personaId: string | null }) =>
+      diaryService.list(personaId)
+  )
+  ipcMain.handle(
+    'diary:generate',
+    (_event, { personaId, date }: { personaId: string | null; date: string }) =>
+      diaryService.generate(personaId, date)
+  )
+  ipcMain.handle('diary:update', (_event, input: DiaryUpdateInput) =>
+    diaryService.update(input)
+  )
+  ipcMain.handle(
+    'diary:delete',
+    async (_event, { personaId, date }: { personaId: string | null; date: string }) => {
+      await diaryService.delete(personaId, date)
+      return { ok: true }
+    }
+  )
+
   ipcMain.handle('chat:send', async (_event, input: ChatSendInput) => {
     if (activeTask || imageService.isBusy()) {
       throw new AppError('server', '请先停止当前生成')
@@ -432,6 +457,8 @@ export function registerIpc(deps: IpcDeps): void {
     const memory = await memoryStore.read(updated.id, updated.personaId)
     const now = Date.now()
     const completed = completedTurns(updated.messages, updated.personaId)
+    // 最近日记只用于保持叙事连续，读取失败不影响本轮回复
+    const diaryBlock = await diaryService.recentBlock(updated.personaId)
 
     // 主动回忆：隔满 8 轮后以 15% 概率唤起一条旧事，交给模型自然提起
     let activeRecallBlock: string | null = null
@@ -463,7 +490,8 @@ export function registerIpc(deps: IpcDeps): void {
         episodes: memory.memory.episodes,
         triples: memory.memory.triples
       }),
-      activeRecallBlock
+      activeRecallBlock,
+      diaryBlock
     })
 
     void runStream({

@@ -176,6 +176,50 @@ export interface MemoryDeleteInput extends MemoryQuery {
 
 export type MemoryUpdatedPayload = MemoryQuery
 
+export interface DiaryEntry {
+  id: string
+  personaId: string | null
+  date: string
+  title: string
+  content: string
+  mood?: string
+  keywords?: string[]
+  conversationIds: string[]
+  messageCount: number
+  lastMessageAt: number
+  edited?: boolean
+  createdAt: number
+  updatedAt: number
+}
+
+export interface DiaryListResult {
+  personaId: string | null
+  entries: DiaryEntry[]
+}
+
+export interface DiaryGenerateResult {
+  entry: DiaryEntry
+  created: boolean
+}
+
+export interface DiaryUpdateInput {
+  personaId: string | null
+  date: string
+  title?: string
+  content?: string
+  mood?: string
+}
+
+export type DiaryUpdatedPayload = { personaId: string | null }
+
+export const DIARY_LIMITS = {
+  title: 40,
+  content: 5000,
+  mood: 12,
+  keywords: 6,
+  keyword: 12
+} as const
+
 export interface ModelProfile {
   id: string
   name: string
@@ -412,5 +456,13 @@ export interface AppApi {
   onMemoryUpdated(cb: (payload: MemoryUpdatedPayload) => void): () => void
   exportMemoryArchive(): Promise<MemoryArchiveResult>
   rebuildMemoryIndex(): Promise<MemoryRebuildResult>
+  listDiaries(personaId: string | null): Promise<DiaryListResult>
+  generateDiary(
+    personaId: string | null,
+    date: string
+  ): Promise<DiaryGenerateResult | null>
+  updateDiary(input: DiaryUpdateInput): Promise<DiaryEntry>
+  deleteDiary(personaId: string | null, date: string): Promise<void>
+  onDiaryUpdated(cb: (payload: DiaryUpdatedPayload) => void): () => void
   revealImage(conversationId: string, file: string): Promise<{ ok: true }>
 }
