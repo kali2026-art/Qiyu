@@ -116,7 +116,8 @@ export async function configureImageProfile(
   const height = options.height ?? 512
 
   await form.getByLabel('生图配置名称').fill('本地假生图')
-  await form.getByLabel('服务类型').selectOption({ label: 'SD WebUI' })
+  await form.getByLabel('服务类型').click()
+  await page.getByRole('option', { name: 'SD WebUI', exact: true }).click()
   await form.getByLabel('Base URL').fill(baseUrl)
   await form.getByLabel('宽度').fill(String(width))
   await form.getByLabel('高度').fill(String(height))

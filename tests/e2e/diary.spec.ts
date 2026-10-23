@@ -24,7 +24,7 @@ test('打开日记查看空状态并返回对话', async () => {
   await expect(
     page.getByText('还没有日记。聊过天后，这里会出现属于这个人格的日记。')
   ).toBeVisible()
-  await expect(page.getByLabel('选择日记所属人格')).toHaveValue('__none__')
+  await expect(page.getByLabel('选择日记所属人格')).toContainText('默认助手')
 
   await page.getByRole('button', { name: '返回对话' }).click()
 

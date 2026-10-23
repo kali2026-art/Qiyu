@@ -50,15 +50,15 @@ describe('ChatHeader', () => {
     setup()
 
     expect(screen.getByText('写周报')).not.toBeNull()
-    const select = screen.getByLabelText('选择模型') as HTMLSelectElement
-    expect(select.value).toBe('p1')
+    expect(screen.getByLabelText('选择模型').textContent).toContain('DeepSeek')
   })
 
   it('切换模型触发 onChangeProfile', async () => {
     const user = userEvent.setup()
     const props = setup()
 
-    await user.selectOptions(screen.getByLabelText('选择模型'), 'p2')
+    await user.click(screen.getByLabelText('选择模型'))
+    await user.click(screen.getByRole('option', { name: '本地模型' }))
 
     expect(props.onChangeProfile).toHaveBeenCalledWith('p2')
   })

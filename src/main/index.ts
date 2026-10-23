@@ -1,4 +1,4 @@
-import { app, BrowserWindow, protocol, net, session, shell, safeStorage } from 'electron'
+import { app, BrowserWindow, Menu, protocol, net, session, shell, safeStorage } from 'electron'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { ChatService } from './chat/service'
@@ -49,6 +49,9 @@ if (!gotLock) {
 
 async function bootstrap(): Promise<void> {
   app.setName('AI Chat')
+
+  // 去掉 Windows/Linux 的原生菜单栏，改用渲染层自定义标题条
+  if (process.platform !== 'darwin') Menu.setApplicationMenu(null)
 
   const dataDir = process.env.AI_CHAT_DATA_DIR ?? app.getPath('userData')
   const imagesDir = join(dataDir, 'images')
@@ -175,13 +178,26 @@ async function bootstrap(): Promise<void> {
 }
 
 function createWindow(): void {
+  const isMac = process.platform === 'darwin'
+
   mainWindow = new BrowserWindow({
     width: 1100,
     height: 760,
     minWidth: 900,
     minHeight: 600,
     show: false,
-    backgroundColor: '#F7F3EC',
+    backgroundColor: '#ece2d1',
+    titleBarStyle: 'hidden',
+    ...(isMac
+      ? { trafficLightPosition: { x: 14, y: 13 } }
+      : {
+          titleBarOverlay: {
+            // 与标题条右上角环境光底色对齐（暖粉），避免系统按钮区出现色块
+            color: '#f3d4ca',
+            symbolColor: '#4a4137',
+            height: 40
+          }
+        }),
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
       contextIsolation: true,

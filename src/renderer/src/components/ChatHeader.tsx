@@ -1,5 +1,6 @@
 import type { Ref } from 'react'
 import type { ModelProfileView, Persona } from '@shared/types'
+import GlassSelect from './GlassSelect'
 
 export interface ChatHeaderProps {
   collapsed: boolean
@@ -51,35 +52,23 @@ export default function ChatHeader({
 
       <h1 className="serif min-w-0 flex-1 truncate text-base">{title}</h1>
 
-      <select
-        aria-label="选择人格"
+      <GlassSelect
+        ariaLabel="选择人格"
         value={currentPersonaId ?? ''}
-        onChange={(event) => onChangePersona(event.target.value || null)}
-        className="glass-field max-w-[160px] rounded-lg px-2 py-1 text-xs"
-      >
-        <option value="">不使用人格</option>
-        {personaMissing && <option value={currentPersonaId}>人格已删除</option>}
-        <optgroup label="内置">
-          {personas
-            .filter((persona) => persona.builtin)
-            .map((persona) => (
-              <option key={persona.id} value={persona.id}>
-                {persona.name}
-              </option>
-            ))}
-        </optgroup>
-        {personas.some((persona) => !persona.builtin) && (
-          <optgroup label="我的">
-            {personas
-              .filter((persona) => !persona.builtin)
-              .map((persona) => (
-                <option key={persona.id} value={persona.id}>
-                  {persona.name}
-                </option>
-              ))}
-          </optgroup>
-        )}
-      </select>
+        onChange={(value) => onChangePersona(value || null)}
+        className="max-w-[160px] shrink-0"
+        options={[
+          { value: '', label: '不使用人格' },
+          ...(personaMissing && currentPersonaId
+            ? [{ value: currentPersonaId, label: '人格已删除' }]
+            : []),
+          ...personas.map((persona) => ({
+            value: persona.id,
+            label: persona.name,
+            group: persona.builtin ? '内置' : '我的'
+          }))
+        ]}
+      />
 
       <button
         ref={memoryButtonRef}
@@ -101,18 +90,16 @@ export default function ChatHeader({
           添加模型
         </button>
       ) : (
-        <select
-          aria-label="选择模型"
+        <GlassSelect
+          ariaLabel="选择模型"
           value={activeProfileId ?? ''}
-          onChange={(event) => onChangeProfile(event.target.value)}
-          className="glass-field max-w-[200px] rounded-lg px-2 py-1 text-xs"
-        >
-          {profiles.map((profile) => (
-            <option key={profile.id} value={profile.id}>
-              {profile.name}
-            </option>
-          ))}
-        </select>
+          onChange={onChangeProfile}
+          className="max-w-[200px] shrink-0"
+          options={profiles.map((profile) => ({
+            value: profile.id,
+            label: profile.name
+          }))}
+        />
       )}
     </header>
   )

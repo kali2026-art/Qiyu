@@ -238,9 +238,8 @@ describe('SettingsDialog', () => {
     await user.click(screen.getByText('新增配置'))
 
     await user.type(screen.getByLabelText('生图配置名称'), '本地 SD')
-    fireEvent.change(screen.getByLabelText('服务类型'), {
-      target: { value: 'sdwebui' }
-    })
+    await user.click(screen.getByLabelText('服务类型'))
+    await user.click(screen.getByRole('option', { name: 'SD WebUI' }))
     await user.type(screen.getByLabelText('Base URL'), 'http://127.0.0.1:7860')
     fireEvent.change(screen.getByLabelText('宽度'), { target: { value: '768' } })
     fireEvent.change(screen.getByLabelText('高度'), { target: { value: '1024' } })
@@ -275,9 +274,8 @@ describe('SettingsDialog', () => {
     await user.click(screen.getByRole('tab', { name: '生图服务' }))
     await user.click(screen.getByText('新增配置'))
     await user.type(screen.getByLabelText('生图配置名称'), 'Comfy')
-    fireEvent.change(screen.getByLabelText('服务类型'), {
-      target: { value: 'comfyui' }
-    })
+    await user.click(screen.getByLabelText('服务类型'))
+    await user.click(screen.getByRole('option', { name: 'ComfyUI' }))
     await user.type(screen.getByLabelText('Base URL'), 'http://127.0.0.1:8188')
     await user.click(screen.getByText('拉取模型'))
 

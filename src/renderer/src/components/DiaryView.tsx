@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { DIARY_LIMITS, type DiaryEntry, type Persona } from '@shared/types'
+import GlassSelect from './GlassSelect'
 import type { DiaryEditInput } from '../stores/chatStore'
 
 export interface DiaryViewProps {
@@ -156,21 +157,19 @@ export default function DiaryView({
     <div className="flex min-w-0 flex-1 flex-col">
       <header className="flex h-12 shrink-0 items-center gap-3 border-b border-line bg-gradient-to-b from-white/30 to-transparent px-4">
         <h2 className="serif shrink-0 text-sm">日记</h2>
-        <select
-          aria-label="选择日记所属人格"
+        <GlassSelect
+          ariaLabel="选择日记所属人格"
           value={personaId ?? '__none__'}
-          onChange={(event) =>
-            onChangePersona(event.target.value === '__none__' ? null : event.target.value)
-          }
-          className="glass-field max-w-48 rounded-lg px-2 py-1 text-xs outline-none focus:border-accent"
-        >
-          <option value="__none__">默认助手</option>
-          {personas.map((persona) => (
-            <option key={persona.id} value={persona.id}>
-              {persona.name}
-            </option>
-          ))}
-        </select>
+          onChange={(value) => onChangePersona(value === '__none__' ? null : value)}
+          className="max-w-48 shrink-0"
+          options={[
+            { value: '__none__', label: '默认助手' },
+            ...personas.map((persona) => ({
+              value: persona.id,
+              label: persona.name
+            }))
+          ]}
+        />
         <span className="truncate text-xs text-ink-tertiary">{personaName} 的第一人称日记</span>
 
         <button

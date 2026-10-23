@@ -276,7 +276,7 @@ export default function ModelsTab({
                 onChange={(event) =>
                   update('temperature', Number(event.target.value))
                 }
-                className="flex-1 accent-[var(--accent)]"
+                className="glass-range flex-1"
               />
               <span className="w-8 shrink-0 text-right text-xs text-ink-secondary">
                 {form.temperature.toFixed(1)}

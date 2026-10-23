@@ -11,6 +11,7 @@ import {
   messageOf,
   type Feedback
 } from './common'
+import GlassSelect from '../GlassSelect'
 
 export interface ImageTabProps {
   profiles: ImageProfileView[]
@@ -269,27 +270,18 @@ export default function ImageTab({
           </div>
 
           <div>
-            <label
-              htmlFor="image-provider"
-              className="mb-1 block text-xs text-ink-secondary"
-            >
-              服务类型
-            </label>
-            <select
-              id="image-provider"
-              aria-label="服务类型"
+            <span className="mb-1 block text-xs text-ink-secondary">服务类型</span>
+            <GlassSelect
+              ariaLabel="服务类型"
               value={form.provider}
-              onChange={(event) =>
-                update('provider', event.target.value as ImageProvider)
-              }
-              className={FIELD_CLASS}
-            >
-              {PROVIDERS.map((provider) => (
-                <option key={provider.value} value={provider.value}>
-                  {provider.label}
-                </option>
-              ))}
-            </select>
+              onChange={(value) => update('provider', value as ImageProvider)}
+              size="md"
+              className="w-full"
+              options={PROVIDERS.map((provider) => ({
+                value: provider.value,
+                label: provider.label
+              }))}
+            />
           </div>
 
           <div>

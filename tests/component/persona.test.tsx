@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
-import { fireEvent, render, screen } from '@testing-library/react'
+import { render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 import ChatHeader from '@renderer/components/ChatHeader'
 import type { Persona } from '@shared/types'
@@ -22,7 +23,8 @@ const personas: Persona[] = [
 ]
 
 describe('ChatHeader 人格下拉', () => {
-  it('展示不使用人格与全部人格', () => {
+  it('展示不使用人格与全部人格', async () => {
+    const user = userEvent.setup()
     render(
       <ChatHeader
         collapsed={false}
@@ -41,14 +43,18 @@ describe('ChatHeader 人格下拉', () => {
       />
     )
 
-    const select = screen.getByLabelText('选择人格') as HTMLSelectElement
-    expect(select.value).toBe('')
+    const trigger = screen.getByLabelText('选择人格')
+    expect(trigger.textContent).toContain('不使用人格')
+
+    await user.click(trigger)
+
     expect(screen.getByRole('option', { name: '不使用人格' })).toBeTruthy()
     expect(screen.getByRole('option', { name: '通用助手' })).toBeTruthy()
     expect(screen.getByRole('option', { name: '我的写手' })).toBeTruthy()
   })
 
-  it('选择人格后回调 id，选择不使用人格回调 null', () => {
+  it('选择人格后回调 id，选择不使用人格回调 null', async () => {
+    const user = userEvent.setup()
     const onChangePersona = vi.fn()
 
     render(
@@ -69,18 +75,17 @@ describe('ChatHeader 人格下拉', () => {
       />
     )
 
-    fireEvent.change(screen.getByLabelText('选择人格'), {
-      target: { value: 'builtin:general' }
-    })
+    await user.click(screen.getByLabelText('选择人格'))
+    await user.click(screen.getByRole('option', { name: '通用助手' }))
     expect(onChangePersona).toHaveBeenCalledWith('builtin:general')
 
-    fireEvent.change(screen.getByLabelText('选择人格'), {
-      target: { value: '' }
-    })
+    await user.click(screen.getByLabelText('选择人格'))
+    await user.click(screen.getByRole('option', { name: '不使用人格' }))
     expect(onChangePersona).toHaveBeenCalledWith(null)
   })
 
-  it('人格被删除时显示占位项', () => {
+  it('人格被删除时显示占位项', async () => {
+    const user = userEvent.setup()
     render(
       <ChatHeader
         collapsed={false}
@@ -99,6 +104,9 @@ describe('ChatHeader 人格下拉', () => {
       />
     )
 
+    expect(screen.getByLabelText('选择人格').textContent).toContain('人格已删除')
+
+    await user.click(screen.getByLabelText('选择人格'))
     expect(screen.getByRole('option', { name: '人格已删除' })).toBeTruthy()
   })
 })

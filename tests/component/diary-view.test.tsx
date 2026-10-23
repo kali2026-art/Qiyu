@@ -186,11 +186,12 @@ describe('DiaryView', () => {
     const user = userEvent.setup()
     const props = setup()
 
-    const select = screen.getByLabelText('选择日记所属人格')
-    await user.selectOptions(select, 'p1')
+    await user.click(screen.getByLabelText('选择日记所属人格'))
+    await user.click(screen.getByRole('option', { name: '林深' }))
     expect(props.onChangePersona).toHaveBeenLastCalledWith('p1')
 
-    await user.selectOptions(select, '__none__')
+    await user.click(screen.getByLabelText('选择日记所属人格'))
+    await user.click(screen.getByRole('option', { name: '默认助手' }))
     expect(props.onChangePersona).toHaveBeenLastCalledWith(null)
   })
 

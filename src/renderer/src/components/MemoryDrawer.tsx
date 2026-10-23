@@ -13,6 +13,7 @@ import {
   memoryContentLength,
   memoryKindLabel
 } from '@shared/memory'
+import GlassSelect from './GlassSelect'
 
 export interface MemoryDrawerProps {
   open: boolean
@@ -253,17 +254,16 @@ export default function MemoryDrawer({
                               className="glass-field w-full resize-none rounded-lg px-2 py-1 text-xs outline-none"
                             />
                             <div className="mt-1 flex items-center gap-2">
-                              <select
-                                aria-label="编辑记忆类型"
+                              <GlassSelect
+                                ariaLabel="编辑记忆类型"
                                 value={editKind}
-                                onChange={(event) =>
-                                  setEditKind(event.target.value as MemoryKind)
-                                }
-                                className="glass-field rounded-lg px-1 py-0.5"
-                              >
-                                <option value="core">核心</option>
-                                <option value="detail">细节</option>
-                              </select>
+                                onChange={(value) => setEditKind(value as MemoryKind)}
+                                size="xs"
+                                options={[
+                                  { value: 'core', label: '核心' },
+                                  { value: 'detail', label: '细节' }
+                                ]}
+                              />
                               <span className="ml-auto text-ink-tertiary">
                                 {memoryContentLength(editDraft)}/{MEMORY_CONTENT_LIMITS[editKind]}
                               </span>
@@ -304,7 +304,7 @@ export default function MemoryDrawer({
                                   }记忆：${item.content}`}
                                   checked={item.enabled}
                                   onChange={() => void toggleEnabled(item)}
-                                  className="accent-accent"
+                                  className="glass-check"
                                 />
                                 启用
                               </label>
@@ -350,15 +350,17 @@ export default function MemoryDrawer({
 
           <section className="mt-4 border-t border-line pt-3">
             <div className="flex items-center gap-2">
-              <select
-                aria-label="记忆类型"
+              <GlassSelect
+                ariaLabel="记忆类型"
                 value={kind}
-                onChange={(event) => setKind(event.target.value as MemoryKind)}
-                className="glass-field rounded-lg px-1 py-1 text-xs"
-              >
-                <option value="core">核心</option>
-                <option value="detail">细节</option>
-              </select>
+                onChange={(value) => setKind(value as MemoryKind)}
+                size="xs"
+                className="shrink-0"
+                options={[
+                  { value: 'core', label: '核心' },
+                  { value: 'detail', label: '细节' }
+                ]}
+              />
               <input
                 aria-label="添加一条记忆"
                 value={draft}

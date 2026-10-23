@@ -50,7 +50,7 @@ test('首次启动引导配置模型', async () => {
 
   await dialog.getByRole('button', { name: '关闭设置' }).click()
   await expect(dialog).toBeHidden()
-  await expect(launched.page.getByLabel('选择模型')).not.toHaveValue('')
+  await expect(launched.page.getByLabel('选择模型')).toContainText('本地假模型')
 })
 
 test('流式输出并落盘', async () => {
@@ -331,8 +331,9 @@ test('切换人格后注入系统提示', async () => {
   await page.getByLabel('新建对话').click()
 
   const personaSelect = page.getByLabel('选择人格')
-  await personaSelect.selectOption({ label: '编程搭子' })
-  await expect(personaSelect).toHaveValue('builtin:coder')
+  await personaSelect.click()
+  await page.getByRole('option', { name: '编程搭子', exact: true }).click()
+  await expect(personaSelect).toContainText('编程搭子')
 
   await page.getByLabel('消息输入').fill('你好')
   await page.getByLabel('消息输入').press('Enter')
@@ -493,8 +494,9 @@ test('记忆按人格隔离', async () => {
   await configureModel(page, fakeModel.baseUrl)
 
   await page.getByLabel('新建对话').click()
-  await page.getByLabel('选择人格').selectOption({ label: '编程搭子' })
-  await expect(page.getByLabel('选择人格')).toHaveValue('builtin:coder')
+  await page.getByLabel('选择人格').click()
+  await page.getByRole('option', { name: '编程搭子', exact: true }).click()
+  await expect(page.getByLabel('选择人格')).toContainText('编程搭子')
 
   await page
     .getByLabel('消息输入')
@@ -507,8 +509,9 @@ test('记忆按人格隔离', async () => {
     (item) => item.personaKey === 'builtin_3a_coder' && item.data.items.length === 1
   )
 
-  await page.getByLabel('选择人格').selectOption({ label: '文字编辑' })
-  await expect(page.getByLabel('选择人格')).toHaveValue('builtin:writer')
+  await page.getByLabel('选择人格').click()
+  await page.getByRole('option', { name: '文字编辑', exact: true }).click()
+  await expect(page.getByLabel('选择人格')).toContainText('文字编辑')
 
   await page.getByLabel('打开记忆').click()
   const drawer = page.getByRole('dialog', { name: '本会话当前人格的记忆' })
