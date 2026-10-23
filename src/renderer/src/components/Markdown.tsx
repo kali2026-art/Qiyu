@@ -54,7 +54,7 @@ function CodeBlock({ children }: ComponentPropsWithoutRef<'pre'>): JSX.Element {
   }
 
   return (
-    <div className="my-3 overflow-hidden rounded-md border border-line bg-code">
+    <div className="glass-soft my-3 overflow-hidden rounded-xl">
       <div className="flex items-center justify-between border-b border-line px-3 py-1 text-xs text-ink-tertiary">
         <span className="mono">{language || 'text'}</span>
         <button

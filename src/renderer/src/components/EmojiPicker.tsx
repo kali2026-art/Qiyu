@@ -95,7 +95,7 @@ export default function EmojiPicker({
       role="dialog"
       aria-label="表情与表情包"
       onKeyDown={handleKeyDown}
-      className="w-[336px] rounded-xl border border-line-strong bg-elevated p-2 shadow-lg"
+      className="glass-strong animate-pop-in w-[336px] rounded-2xl p-2"
     >
       <div role="tablist" aria-label="表情面板" className="mb-2 flex gap-1">
         <button
@@ -103,8 +103,10 @@ export default function EmojiPicker({
           role="tab"
           aria-selected={activeTab === 'emoji'}
           onClick={() => setTab('emoji')}
-          className={`rounded-md px-2 py-1 text-xs ${
-            activeTab === 'emoji' ? 'bg-accent-soft text-ink' : 'text-ink-secondary'
+          className={`interactive rounded-lg px-2 py-1 text-xs ${
+            activeTab === 'emoji'
+              ? 'bg-accent-soft text-ink shadow-[inset_0_1px_0_rgba(255,255,255,0.6)]'
+              : 'text-ink-secondary hover:text-ink'
           }`}
         >
           Emoji
@@ -115,8 +117,10 @@ export default function EmojiPicker({
             role="tab"
             aria-selected={activeTab === 'sticker'}
             onClick={() => setTab('sticker')}
-            className={`rounded-md px-2 py-1 text-xs ${
-              activeTab === 'sticker' ? 'bg-accent-soft text-ink' : 'text-ink-secondary'
+            className={`interactive rounded-lg px-2 py-1 text-xs ${
+              activeTab === 'sticker'
+                ? 'bg-accent-soft text-ink shadow-[inset_0_1px_0_rgba(255,255,255,0.6)]'
+                : 'text-ink-secondary hover:text-ink'
             }`}
           >
             表情包
@@ -126,7 +130,7 @@ export default function EmojiPicker({
           type="button"
           onClick={onClose}
           aria-label="关闭表情面板"
-          className="ml-auto rounded px-1 text-xs text-ink-tertiary hover:text-ink"
+          className="interactive ml-auto rounded px-1 text-xs text-ink-tertiary hover:text-ink"
         >
           ×
         </button>
@@ -152,7 +156,7 @@ export default function EmojiPicker({
                     role="gridcell"
                     aria-label={item.char}
                     onClick={() => pickEmoji(item.char)}
-                    className="rounded-md py-1 text-lg leading-6 hover:bg-accent-soft/60 focus:bg-accent-soft/60 focus:outline-none"
+                    className="rounded-lg py-1 text-lg leading-6 hover:bg-accent-soft focus:bg-accent-soft focus:outline-none"
                   >
                     {item.char}
                   </button>

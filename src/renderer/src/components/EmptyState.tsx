@@ -16,17 +16,24 @@ export default function EmptyState({
   onOpenSettings
 }: EmptyStateProps): JSX.Element {
   return (
-    <div className="flex h-full flex-col items-center justify-center px-6 text-center">
+    <div className="animate-fade-in flex h-full flex-col items-center justify-center px-6 text-center">
+      <div
+        aria-hidden="true"
+        className="glass glass-sheen mb-6 flex h-16 w-16 items-center justify-center rounded-[22px] text-2xl text-accent"
+      >
+        ✧
+      </div>
       <p className="serif text-2xl">今天想聊点什么？</p>
       <p className="mt-2 text-sm text-ink-secondary">所有对话都保存在本机。</p>
 
-      <div className="mt-8 grid w-full max-w-[560px] gap-2">
-        {EXAMPLES.map((example) => (
+      <div className="mt-8 grid w-full max-w-[560px] gap-2.5">
+        {EXAMPLES.map((example, index) => (
           <button
             key={example}
             type="button"
             onClick={() => onPick(example)}
-            className="rounded-md border border-line bg-elevated px-4 py-2 text-left text-sm text-ink-secondary hover:border-line-strong hover:text-ink"
+            style={{ animationDelay: `${index * 50}ms` }}
+            className="glass-soft interactive animate-rise rounded-2xl px-4 py-2.5 text-left text-sm text-ink-secondary hover:text-ink"
           >
             {example}
           </button>

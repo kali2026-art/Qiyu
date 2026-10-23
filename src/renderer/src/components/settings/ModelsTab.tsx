@@ -136,7 +136,7 @@ export default function ModelsTab({
 
   return (
     <div className="flex min-h-0 flex-1">
-      <aside className="w-[220px] shrink-0 border-r border-line p-3">
+      <aside className="glass-soft my-3 ml-3 w-[220px] shrink-0 overflow-y-auto rounded-2xl p-3">
         <button
           type="button"
           onClick={() => {

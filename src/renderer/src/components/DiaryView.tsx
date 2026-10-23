@@ -154,7 +154,7 @@ export default function DiaryView({
 
   return (
     <div className="flex min-w-0 flex-1 flex-col">
-      <header className="flex h-12 shrink-0 items-center gap-3 border-b border-line px-4">
+      <header className="flex h-12 shrink-0 items-center gap-3 border-b border-line bg-gradient-to-b from-white/30 to-transparent px-4">
         <h2 className="serif shrink-0 text-sm">日记</h2>
         <select
           aria-label="选择日记所属人格"
@@ -162,7 +162,7 @@ export default function DiaryView({
           onChange={(event) =>
             onChangePersona(event.target.value === '__none__' ? null : event.target.value)
           }
-          className="max-w-48 rounded border border-line-strong bg-elevated px-2 py-1 text-xs outline-none focus:border-accent"
+          className="glass-field max-w-48 rounded-lg px-2 py-1 text-xs outline-none focus:border-accent"
         >
           <option value="__none__">默认助手</option>
           {personas.map((persona) => (
@@ -177,14 +177,14 @@ export default function DiaryView({
           type="button"
           onClick={() => void generate(today)}
           disabled={busy}
-          className="ml-auto shrink-0 rounded-md border border-line-strong bg-elevated px-3 py-1 text-xs text-ink-secondary hover:text-ink disabled:opacity-40"
+          className="glass-field interactive ml-auto shrink-0 rounded-xl px-3 py-1 text-xs text-ink-secondary hover:text-ink disabled:opacity-40"
         >
           {busy ? '生成中…' : '写今天的日记'}
         </button>
         <button
           type="button"
           onClick={onClose}
-          className="shrink-0 rounded px-1 text-xs text-ink-secondary hover:text-ink"
+          className="interactive shrink-0 rounded-lg px-2 py-0.5 text-xs text-ink-secondary hover:bg-accent-soft hover:text-ink"
         >
           返回对话
         </button>
@@ -193,7 +193,7 @@ export default function DiaryView({
       <div className="flex min-h-0 flex-1">
         <aside
           aria-label="日记日期列表"
-          className="w-56 shrink-0 overflow-y-auto border-r border-line px-2 py-3"
+          className="glass-soft my-2 ml-2 w-56 shrink-0 overflow-y-auto rounded-2xl px-2 py-3"
         >
           {loading && entries.length === 0 && (
             <p className="px-2 text-xs text-ink-tertiary">正在加载日记…</p>
@@ -223,10 +223,10 @@ export default function DiaryView({
                           setStatus(null)
                         }}
                         aria-current={active ? 'page' : undefined}
-                        className={`flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left ${
+                        className={`interactive flex w-full items-center gap-2 rounded-xl px-2 py-1.5 text-left ${
                           active
-                            ? 'bg-accent-soft text-ink'
-                            : 'text-ink-secondary hover:bg-accent-soft/60'
+                            ? 'bg-accent-soft text-ink shadow-[inset_0_1px_0_rgba(255,255,255,0.6)]'
+                            : 'text-ink-secondary hover:bg-accent-soft hover:text-ink'
                         }`}
                       >
                         <span className="w-7 shrink-0 text-right text-sm tabular-nums">
@@ -248,7 +248,7 @@ export default function DiaryView({
           ))}
         </aside>
 
-        <section className="min-w-0 flex-1 overflow-y-auto px-8 py-6">
+        <section className="min-w-0 flex-1 overflow-y-auto px-6 py-5">
           {error && (
             <p role="alert" className="mb-3 text-xs text-danger">
               {error}
@@ -272,7 +272,7 @@ export default function DiaryView({
                 value={title}
                 maxLength={DIARY_LIMITS.title}
                 onChange={(event) => setTitle(event.target.value)}
-                className="w-full rounded border border-line-strong bg-elevated px-3 py-2 text-base outline-none focus:border-accent"
+                className="glass-field w-full rounded-xl px-3 py-2 text-base outline-none focus:border-accent"
               />
               <input
                 aria-label="日记心情"
@@ -280,7 +280,7 @@ export default function DiaryView({
                 maxLength={DIARY_LIMITS.mood}
                 onChange={(event) => setMood(event.target.value)}
                 placeholder="心情（可选）"
-                className="mt-2 w-full rounded border border-line-strong bg-elevated px-3 py-1.5 text-xs outline-none focus:border-accent"
+                className="glass-field mt-2 w-full rounded-xl px-3 py-1.5 text-xs outline-none focus:border-accent"
               />
               <textarea
                 aria-label="日记正文"
@@ -288,7 +288,7 @@ export default function DiaryView({
                 maxLength={DIARY_LIMITS.content}
                 onChange={(event) => setContent(event.target.value)}
                 rows={16}
-                className="mt-2 w-full flex-1 resize-none rounded border border-line-strong bg-elevated px-3 py-2 text-sm leading-7 outline-none focus:border-accent"
+                className="glass-field mt-2 w-full flex-1 resize-none rounded-xl px-3 py-2 text-sm leading-7 outline-none focus:border-accent"
               />
               <div className="mt-3 flex items-center gap-3 text-xs">
                 <span className="text-ink-tertiary">
@@ -299,7 +299,7 @@ export default function DiaryView({
                     type="button"
                     onClick={() => void save()}
                     disabled={busy}
-                    className="text-accent disabled:opacity-40"
+                    className="interactive rounded-full bg-accent px-3 py-1 text-xs text-white shadow-[0_10px_22px_-12px_rgba(164,85,58,0.85)] disabled:opacity-40 disabled:shadow-none"
                   >
                     保存
                   </button>
@@ -309,7 +309,7 @@ export default function DiaryView({
                       setEditing(false)
                       setStatus(null)
                     }}
-                    className="text-ink-secondary hover:text-ink"
+                    className="glass-field interactive rounded-full px-3 py-1 text-xs text-ink-secondary hover:text-ink"
                   >
                     取消
                   </button>
@@ -317,7 +317,7 @@ export default function DiaryView({
               </div>
             </div>
           ) : (
-            <article className="mx-auto max-w-2xl">
+            <article className="glass animate-rise mx-auto max-w-2xl rounded-[22px] px-8 py-7">
               <h1 className="serif text-xl leading-8">{selected.title}</h1>
               <p className="mt-1 text-xs text-ink-tertiary">
                 {fullDateLabel(selected.date)}
@@ -336,11 +336,11 @@ export default function DiaryView({
                   ))}
               </div>
 
-              <div className="mt-8 flex items-center gap-4 border-t border-line pt-3 text-xs text-ink-secondary">
+              <div className="mt-8 flex items-center gap-2 border-t border-line pt-3 text-xs text-ink-secondary">
                 <button
                   type="button"
                   onClick={() => startEditing(selected)}
-                  className="hover:text-ink"
+                  className="interactive rounded-full px-2.5 py-0.5 hover:bg-accent-soft hover:text-ink"
                 >
                   编辑
                 </button>
@@ -352,14 +352,14 @@ export default function DiaryView({
                     }
                   }}
                   disabled={busy}
-                  className="hover:text-ink disabled:opacity-40"
+                  className="interactive rounded-full px-2.5 py-0.5 hover:bg-accent-soft hover:text-ink disabled:opacity-40"
                 >
                   重新生成
                 </button>
                 <button
                   type="button"
                   onClick={() => void remove(selected)}
-                  className="hover:text-danger"
+                  className="interactive rounded-full px-2.5 py-0.5 hover:bg-accent-soft hover:text-danger"
                 >
                   删除
                 </button>

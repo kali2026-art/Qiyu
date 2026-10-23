@@ -167,7 +167,7 @@ export default function MemoryDrawer({
 
   return (
     <div
-      className="fixed inset-0 z-40 flex justify-end bg-black/20"
+      className="fixed inset-0 z-40 flex animate-fade-in justify-end bg-black/25 backdrop-blur-sm"
       onMouseDown={(event) => {
         if (event.target === event.currentTarget) onClose()
       }}
@@ -176,9 +176,9 @@ export default function MemoryDrawer({
         role="dialog"
         aria-modal="true"
         aria-label="本会话当前人格的记忆"
-        className="flex h-full w-80 flex-col border-l border-line bg-elevated shadow-xl"
+        className="glass-strong animate-slide-in-right flex h-full w-[360px] flex-col rounded-l-[24px]"
       >
-        <header className="flex h-12 shrink-0 items-center justify-between border-b border-line px-4">
+        <header className="flex h-12 shrink-0 items-center justify-between border-b border-line bg-gradient-to-b from-white/30 to-transparent px-4">
           <h2 className="serif truncate text-sm">
             记忆 · {personaName ?? '不使用人格'}
           </h2>
@@ -187,7 +187,7 @@ export default function MemoryDrawer({
             type="button"
             aria-label="关闭记忆"
             onClick={onClose}
-            className="rounded px-1 text-xs text-ink-secondary hover:text-ink"
+            className="interactive rounded-lg px-2 py-0.5 text-xs text-ink-secondary hover:bg-accent-soft hover:text-ink"
           >
             关闭
           </button>
@@ -197,7 +197,7 @@ export default function MemoryDrawer({
           {memory?.corrupted && (
             <div
               role="alert"
-              className="mb-3 rounded-md border border-danger/40 bg-danger/5 p-2 text-xs text-danger"
+              className="mb-3 rounded-xl border border-danger bg-[rgba(163,59,43,0.06)] p-2.5 text-xs text-danger"
             >
               <p>记忆文件损坏，已按空记忆加载</p>
               <button
@@ -239,7 +239,7 @@ export default function MemoryDrawer({
                     {groupItems.map((item) => (
                       <li
                         key={item.id}
-                        className={`rounded-md border border-line p-2 text-xs ${
+                        className={`glass-soft rounded-xl p-2.5 text-xs ${
                           item.enabled ? '' : 'opacity-50'
                         }`}
                       >
@@ -250,7 +250,7 @@ export default function MemoryDrawer({
                               value={editDraft}
                               onChange={(event) => setEditDraft(event.target.value)}
                               rows={3}
-                              className="w-full resize-none rounded border border-line-strong bg-bg px-2 py-1 text-xs outline-none"
+                              className="glass-field w-full resize-none rounded-lg px-2 py-1 text-xs outline-none"
                             />
                             <div className="mt-1 flex items-center gap-2">
                               <select
@@ -259,7 +259,7 @@ export default function MemoryDrawer({
                                 onChange={(event) =>
                                   setEditKind(event.target.value as MemoryKind)
                                 }
-                                className="rounded border border-line-strong bg-elevated px-1 py-0.5"
+                                className="glass-field rounded-lg px-1 py-0.5"
                               >
                                 <option value="core">核心</option>
                                 <option value="detail">细节</option>
@@ -354,7 +354,7 @@ export default function MemoryDrawer({
                 aria-label="记忆类型"
                 value={kind}
                 onChange={(event) => setKind(event.target.value as MemoryKind)}
-                className="rounded border border-line-strong bg-elevated px-1 py-1 text-xs"
+                className="glass-field rounded-lg px-1 py-1 text-xs"
               >
                 <option value="core">核心</option>
                 <option value="detail">细节</option>
@@ -367,13 +367,13 @@ export default function MemoryDrawer({
                   setAddError(null)
                 }}
                 placeholder="添加一条记忆"
-                className="min-w-0 flex-1 rounded border border-line-strong bg-bg px-2 py-1 text-xs outline-none"
+                className="glass-field min-w-0 flex-1 rounded-lg px-2 py-1 text-xs outline-none"
               />
               <button
                 type="button"
                 onClick={() => void submitAdd()}
                 disabled={Boolean(draftError)}
-                className="rounded bg-accent px-2 py-1 text-xs text-white disabled:opacity-40"
+                className="interactive rounded-lg bg-accent px-2.5 py-1 text-xs text-white shadow-[0_8px_18px_-10px_rgba(164,85,58,0.8)] disabled:opacity-40 disabled:shadow-none"
               >
                 添加
               </button>

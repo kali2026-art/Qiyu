@@ -71,7 +71,7 @@ export default function MessageList({
         onScroll={handleScroll}
         className="h-full overflow-y-auto"
       >
-        <div className="mx-auto flex max-w-[760px] flex-col gap-6 px-6 py-6">
+        <div className="mx-auto flex max-w-[760px] flex-col gap-6 px-6 pb-6 pt-8">
           {messages.map((message) => (
             <MessageItem
               key={message.id}
@@ -93,7 +93,7 @@ export default function MessageList({
         <button
           type="button"
           onClick={scrollToBottom}
-          className="absolute bottom-4 left-1/2 -translate-x-1/2 rounded-full border border-line bg-elevated px-3 py-1 text-xs text-ink-secondary shadow"
+          className="glass-strong interactive absolute bottom-4 left-1/2 -translate-x-1/2 rounded-full px-3.5 py-1 text-xs text-ink-secondary animate-fade-in"
         >
           回到底部
         </button>

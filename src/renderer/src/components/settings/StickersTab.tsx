@@ -105,7 +105,7 @@ export default function StickersTab({
       return (
         <li
           key={sticker.id}
-          className="rounded-md border border-line bg-surface p-2"
+          className="glass-soft rounded-xl p-2"
         >
           <img
             src={stickerUrl(sticker)}
@@ -118,7 +118,7 @@ export default function StickersTab({
               value={draftName}
               maxLength={12}
               onChange={(event) => setDraftName(event.target.value)}
-              className="w-full rounded border border-line-strong bg-elevated px-2 py-1 text-xs"
+              className="glass-field w-full rounded-lg px-2 py-1 text-xs outline-none"
             />
             {renameError && (
               <p role="status" className="mt-1 text-xs text-danger">
@@ -149,7 +149,7 @@ export default function StickersTab({
     return (
       <li
         key={sticker.id}
-        className="group rounded-md border border-line bg-surface p-2"
+        className="glass-soft group rounded-xl p-2 transition-colors hover:border-[var(--glass-edge-light)]"
       >
         <img
           src={stickerUrl(sticker)}
@@ -218,7 +218,7 @@ export default function StickersTab({
           type="button"
           disabled={busy}
           onClick={() => void handleImport()}
-          className="rounded-md border border-line-strong px-3 py-1.5 text-sm hover:bg-accent-soft disabled:opacity-50"
+          className="glass-field interactive rounded-lg px-3 py-1.5 text-sm hover:text-ink disabled:opacity-50"
         >
           导入表情包
         </button>
@@ -227,9 +227,9 @@ export default function StickersTab({
       {notice && (
         <div
           role="status"
-          className={`mt-3 rounded-md border px-3 py-2 text-xs ${
+          className={`mt-3 rounded-xl border px-3 py-2 text-xs ${
             notice.tone === 'error'
-              ? 'border-danger/40 bg-danger/5 text-danger'
+              ? 'border-danger bg-[rgba(163,59,43,0.06)] text-danger'
               : 'border-line bg-accent-soft text-ink-secondary'
           }`}
         >

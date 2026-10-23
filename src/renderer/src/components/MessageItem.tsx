@@ -15,7 +15,7 @@ export interface MessageItemProps {
   onSaveMemory?: (messageId: string) => Promise<string>
 }
 
-const ACTION_CLASS = 'rounded px-1.5 py-0.5 hover:bg-accent-soft/60 hover:text-ink'
+const ACTION_CLASS = 'interactive rounded-lg px-1.5 py-0.5 hover:bg-accent-soft hover:text-ink'
 
 export default function MessageItem({
   message,
@@ -97,27 +97,31 @@ export default function MessageItem({
   if (message.role === 'user') {
     if (message.kind === 'sticker' && message.sticker) {
       return (
-        <article data-role="user" aria-label="我的消息" className="flex justify-end">
+        <article
+          data-role="user"
+          aria-label="我的消息"
+          className="message-enter flex justify-end"
+        >
           <img
             src={stickerUrl(message.sticker)}
             alt={message.sticker.name}
-            className="max-h-[160px] max-w-[160px] rounded-lg"
+            className="max-h-[160px] max-w-[160px] rounded-xl"
           />
         </article>
       )
     }
 
     return (
-      <article data-role="user" aria-label="我的消息" className="group flex justify-end">
+      <article data-role="user" aria-label="我的消息" className="message-enter group flex justify-end">
         <div className="flex max-w-[80%] flex-col items-end gap-1">
           {message.kind === 'image' && (
-            <span className="rounded bg-accent-soft px-1.5 py-0.5 text-[11px] text-ink-secondary">
+            <span className="rounded-full bg-accent-soft px-2 py-0.5 text-[11px] text-ink-secondary">
               生图
             </span>
           )}
 
           {editing ? (
-            <div className="w-[420px] max-w-full rounded-lg border border-line-strong bg-elevated p-2">
+            <div className="glass-strong w-[420px] max-w-full rounded-2xl p-2">
               <textarea
                 aria-label="编辑消息"
                 value={draft}
@@ -129,7 +133,7 @@ export default function MessageItem({
                 <button
                   type="button"
                   onClick={() => setEditing(false)}
-                  className="rounded-md border border-line-strong px-2 py-1 text-ink-secondary"
+                  className="glass-field interactive rounded-lg px-2 py-1 text-ink-secondary"
                 >
                   取消
                 </button>
@@ -137,14 +141,14 @@ export default function MessageItem({
                   type="button"
                   onClick={submitEdit}
                   disabled={!draft.trim()}
-                  className="rounded-md bg-accent px-2 py-1 text-white disabled:opacity-40"
+                  className="interactive rounded-lg bg-accent px-2.5 py-1 text-white disabled:opacity-40"
                 >
                   重发
                 </button>
               </div>
             </div>
           ) : (
-            <div className="whitespace-pre-wrap break-words rounded-lg bg-accent-soft px-3.5 py-2 text-sm leading-7">
+            <div className="bubble-user whitespace-pre-wrap break-words rounded-2xl rounded-br-md px-4 py-2.5 text-sm leading-7">
               {message.content}
             </div>
           )}
@@ -200,13 +204,17 @@ export default function MessageItem({
       const percent = progress && progress.progress > 0 ? Math.round(progress.progress) : 0
 
       return (
-        <article data-role="assistant" aria-label="助手消息" className="group serif text-sm leading-7">
+        <article
+          data-role="assistant"
+          aria-label="助手消息"
+          className="message-enter group serif text-sm leading-7"
+        >
           <div
             data-testid="image-skeleton"
             role="status"
             aria-label="图片生成中"
             style={{ aspectRatio }}
-            className="flex w-full max-w-[512px] animate-pulse flex-col justify-end rounded-lg border border-line bg-accent-soft/50 p-3"
+            className="glass-soft flex w-full max-w-[512px] animate-pulse flex-col justify-end rounded-2xl p-3"
           >
             <span className="text-xs text-ink-secondary">
               生成中…{percent > 0 ? ` ${percent}%` : ''}
@@ -226,7 +234,7 @@ export default function MessageItem({
             ) : (
               <div
                 data-testid="image-progress-indeterminate"
-                className="mt-2 h-1 w-1/3 rounded-full bg-accent/60"
+                className="mt-2 h-1 w-1/3 rounded-full bg-[rgba(164,85,58,0.6)]"
               />
             )}
 
@@ -234,7 +242,7 @@ export default function MessageItem({
               type="button"
               onClick={() => void abortImage()}
               aria-label="停止生成"
-              className="mt-3 self-start rounded-md border border-line-strong px-3 py-1 text-xs text-ink-secondary hover:text-ink"
+              className="glass-field interactive mt-3 self-start rounded-xl px-3 py-1 text-xs text-ink-secondary hover:text-ink"
             >
               停止
             </button>
@@ -245,7 +253,11 @@ export default function MessageItem({
 
     if (message.status === 'done' && image) {
       return (
-        <article data-role="assistant" aria-label="助手消息" className="group serif text-sm leading-7">
+        <article
+          data-role="assistant"
+          aria-label="助手消息"
+          className="message-enter group serif text-sm leading-7"
+        >
           <button
             type="button"
             aria-label={`查看图片 ${image.prompt || image.file}`}
@@ -255,7 +267,7 @@ export default function MessageItem({
             <img
               src={imageUrl(conversationId, image)}
               alt={image.prompt || '生成的图片'}
-              className="max-h-[512px] max-w-[512px] rounded-lg border border-line"
+              className="max-h-[512px] max-w-[512px] rounded-2xl ring-1 ring-white/50"
             />
           </button>
 
@@ -307,7 +319,11 @@ export default function MessageItem({
 
     if (message.status === 'aborted') {
       return (
-        <article data-role="assistant" aria-label="助手消息" className="serif text-sm leading-7">
+        <article
+          data-role="assistant"
+          aria-label="助手消息"
+          className="message-enter serif text-sm leading-7"
+        >
           <p className="text-xs text-ink-tertiary">已停止</p>
           <button
             type="button"
@@ -322,7 +338,11 @@ export default function MessageItem({
     }
 
     return (
-      <article data-role="assistant" aria-label="助手消息" className="serif text-sm leading-7">
+      <article
+        data-role="assistant"
+        aria-label="助手消息"
+        className="message-enter serif text-sm leading-7"
+      >
         <p role="alert" className="text-xs text-danger">
           {message.error?.message ?? '生图失败'}
         </p>
@@ -341,7 +361,11 @@ export default function MessageItem({
   const segments = parseStickerTokens(message.content, { stickers, streaming })
 
   return (
-    <article data-role="assistant" aria-label="助手消息" className="group serif text-sm leading-7">
+    <article
+      data-role="assistant"
+      aria-label="助手消息"
+      className="message-enter group serif text-sm leading-7"
+    >
       {message.images?.map((image) => (
         <button
           key={image.id}
@@ -353,7 +377,7 @@ export default function MessageItem({
           <img
             src={imageUrl(conversationId, image)}
             alt={image.prompt || '生成的图片'}
-            className="max-h-[512px] max-w-[512px] rounded-lg border border-line"
+            className="max-h-[512px] max-w-[512px] rounded-2xl ring-1 ring-white/50"
           />
         </button>
       ))}

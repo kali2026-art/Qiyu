@@ -125,16 +125,16 @@ export default function SettingsDialog({
       aria-modal="true"
       aria-label="设置"
       onKeyDown={handleKeyDown}
-      className="fixed inset-0 z-20 flex items-center justify-center bg-black/20"
+      className="fixed inset-0 z-20 flex animate-fade-in items-center justify-center bg-black/25 backdrop-blur-md"
     >
-      <div className="flex h-[560px] w-[860px] flex-col rounded-lg border border-line bg-elevated shadow-lg">
+      <div className="glass-strong animate-pop-in flex h-[560px] w-[860px] flex-col rounded-[24px]">
         <header className="flex items-center justify-between border-b border-line px-5 py-3">
           <h2 className="serif text-lg">设置</h2>
           <button
             type="button"
             aria-label="关闭设置"
             onClick={onClose}
-            className="rounded px-2 text-lg leading-none text-ink-secondary hover:text-ink"
+            className="interactive rounded-lg px-2 py-0.5 text-lg leading-none text-ink-secondary hover:bg-accent-soft hover:text-ink"
           >
             ×
           </button>
@@ -152,10 +152,10 @@ export default function SettingsDialog({
               type="button"
               aria-selected={activeTab === tab.id}
               onClick={() => setActiveTab(tab.id)}
-              className={`rounded-t-md px-3 py-1.5 text-sm ${
+              className={`interactive rounded-t-lg px-3 py-1.5 text-sm ${
                 activeTab === tab.id
                   ? 'border-b-2 border-accent text-ink'
-                  : 'text-ink-secondary hover:text-ink'
+                  : 'text-ink-secondary hover:bg-accent-soft hover:text-ink'
               }`}
             >
               {tab.label}

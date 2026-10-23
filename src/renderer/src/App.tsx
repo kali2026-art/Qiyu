@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react'
+import AmbientBackground from './components/AmbientBackground'
 import ChatHeader from './components/ChatHeader'
 import Composer from './components/Composer'
 import DiaryView from './components/DiaryView'
@@ -35,7 +36,8 @@ export default function App(): JSX.Element {
       : Boolean(store.activeProfile)
 
   return (
-    <div className="flex h-screen overflow-hidden bg-bg text-ink">
+    <div className="relative flex h-screen gap-2.5 overflow-hidden p-2.5 text-ink">
+      <AmbientBackground />
       <Sidebar
         collapsed={store.sidebarCollapsed}
         conversations={store.conversations}
@@ -49,7 +51,7 @@ export default function App(): JSX.Element {
         onOpenSettings={store.openSettings}
       />
 
-      <div className="flex min-w-0 flex-1 flex-col">
+      <div className="glass glass-sheen relative z-10 flex min-w-0 flex-1 flex-col overflow-hidden rounded-[24px]">
         {store.diaryOpen ? (
           <DiaryView
             personas={personas}

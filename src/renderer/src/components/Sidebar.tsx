@@ -57,7 +57,7 @@ export default function Sidebar({
   return (
     <aside
       aria-label="会话列表"
-      className="flex shrink-0 flex-col border-r border-line bg-sidebar transition-[width] duration-150"
+      className="glass glass-sheen relative z-10 flex shrink-0 flex-col overflow-hidden rounded-[24px] transition-[width] duration-150"
       style={{ width: collapsed ? 64 : 264 }}
     >
       <div className="flex h-12 items-center px-3">
@@ -66,7 +66,7 @@ export default function Sidebar({
           aria-label="新建对话"
           title="新建对话"
           onClick={onCreate}
-          className="flex h-9 w-full items-center justify-center gap-2 rounded-md border border-line-strong bg-elevated text-sm text-ink-secondary hover:text-ink"
+          className="glass-field interactive flex h-9 w-full items-center justify-center gap-2 rounded-xl text-sm text-ink-secondary hover:text-ink"
         >
           <span aria-hidden="true">＋</span>
           {!collapsed && <span>新建对话</span>}
@@ -90,7 +90,7 @@ export default function Sidebar({
                       if (event.key === 'Enter') commitRename(conversation.id)
                       if (event.key === 'Escape') setEditingId(null)
                     }}
-                    className="w-full rounded-md border border-line-strong bg-elevated px-2 py-1.5 text-sm outline-none focus:border-accent"
+                    className="glass-field w-full rounded-lg px-2 py-1.5 text-sm outline-none focus:border-accent"
                   />
                 ) : (
                   <div className="flex items-center">
@@ -99,15 +99,15 @@ export default function Sidebar({
                       onClick={() => onSelect(conversation.id)}
                       aria-current={selected ? 'page' : undefined}
                       title={conversation.title}
-                      className={`flex min-w-0 flex-1 items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm ${
+                      className={`flex min-w-0 flex-1 items-center gap-2 rounded-xl px-2 py-1.5 text-left text-sm transition-colors duration-150 ${
                         selected
-                          ? 'bg-accent-soft text-ink'
-                          : 'text-ink-secondary hover:bg-accent-soft/60'
+                          ? 'bg-accent-soft text-ink shadow-[inset_0_1px_0_rgba(255,255,255,0.62)]'
+                          : 'text-ink-secondary hover:bg-accent-soft hover:text-ink'
                       } ${collapsed ? 'justify-center' : ''}`}
                     >
                       <span
                         aria-hidden="true"
-                        className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-elevated text-xs text-ink-secondary"
+                        className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-white/55 text-xs text-ink-secondary ring-1 ring-white/60"
                       >
                         {Array.from(conversation.title)[0] ?? '新'}
                       </span>
@@ -130,7 +130,7 @@ export default function Sidebar({
                 )}
 
                 {!collapsed && menuId === conversation.id && (
-                  <div className="absolute right-0 top-full z-10 mt-1 w-28 rounded-md border border-line bg-elevated py-1 shadow-sm">
+                  <div className="glass-strong absolute right-0 top-full z-10 mt-1 w-28 rounded-xl py-1">
                     <button
                       type="button"
                       onClick={() => startRename(conversation)}
@@ -153,14 +153,14 @@ export default function Sidebar({
         </ul>
       </nav>
 
-      <div className="border-t border-line p-2">
+      <div className="mt-auto border-t border-line p-2">
         <button
           type="button"
           aria-label="打开日记"
           title="日记"
           aria-current={diaryOpen ? 'page' : undefined}
           onClick={onOpenDiary}
-          className={`flex h-9 w-full items-center justify-center gap-2 rounded-md text-sm hover:bg-accent-soft/60 hover:text-ink ${
+          className={`interactive flex h-9 w-full items-center justify-center gap-2 rounded-xl text-sm hover:bg-accent-soft hover:text-ink ${
             diaryOpen ? 'bg-accent-soft text-ink' : 'text-ink-secondary'
           }`}
         >
@@ -172,7 +172,7 @@ export default function Sidebar({
           aria-label="打开设置"
           title="设置"
           onClick={onOpenSettings}
-          className="flex h-9 w-full items-center justify-center gap-2 rounded-md text-sm text-ink-secondary hover:bg-accent-soft/60 hover:text-ink"
+          className="interactive flex h-9 w-full items-center justify-center gap-2 rounded-xl text-sm text-ink-secondary hover:bg-accent-soft hover:text-ink"
         >
           <span aria-hidden="true">⚙</span>
           {!collapsed && <span>设置</span>}

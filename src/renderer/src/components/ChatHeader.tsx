@@ -39,12 +39,12 @@ export default function ChatHeader({
     !personas.some((persona) => persona.id === currentPersonaId)
 
   return (
-    <header className="flex h-12 shrink-0 items-center gap-3 border-b border-line px-4">
+    <header className="flex h-12 shrink-0 items-center gap-3 border-b border-line bg-gradient-to-b from-white/35 to-transparent px-4">
       <button
         type="button"
         aria-label={collapsed ? '展开侧栏' : '收起侧栏'}
         onClick={onToggleSidebar}
-        className="rounded px-1 text-ink-secondary hover:text-ink"
+        className="interactive rounded-lg px-1.5 py-0.5 text-ink-secondary hover:bg-accent-soft hover:text-ink"
       >
         <span aria-hidden="true">{collapsed ? '»' : '«'}</span>
       </button>
@@ -55,7 +55,7 @@ export default function ChatHeader({
         aria-label="选择人格"
         value={currentPersonaId ?? ''}
         onChange={(event) => onChangePersona(event.target.value || null)}
-        className="max-w-[160px] rounded-md border border-line-strong bg-elevated px-2 py-1 text-xs"
+        className="glass-field max-w-[160px] rounded-lg px-2 py-1 text-xs"
       >
         <option value="">不使用人格</option>
         {personaMissing && <option value={currentPersonaId}>人格已删除</option>}
@@ -87,7 +87,7 @@ export default function ChatHeader({
         aria-label="打开记忆"
         onClick={onOpenMemory}
         disabled={memoryDisabled}
-        className="rounded-md border border-line-strong px-2 py-1 text-xs text-ink-secondary hover:text-ink disabled:opacity-40"
+        className="glass-field interactive rounded-lg px-2 py-1 text-xs text-ink-secondary hover:text-ink disabled:opacity-40"
       >
         记忆 {memoryCount}
       </button>
@@ -96,7 +96,7 @@ export default function ChatHeader({
         <button
           type="button"
           onClick={onOpenSettings}
-          className="rounded-md border border-line-strong px-2 py-1 text-xs text-ink-secondary hover:text-ink"
+          className="glass-field interactive rounded-lg px-2 py-1 text-xs text-ink-secondary hover:text-ink"
         >
           添加模型
         </button>
@@ -105,7 +105,7 @@ export default function ChatHeader({
           aria-label="选择模型"
           value={activeProfileId ?? ''}
           onChange={(event) => onChangeProfile(event.target.value)}
-          className="max-w-[200px] rounded-md border border-line-strong bg-elevated px-2 py-1 text-xs"
+          className="glass-field max-w-[200px] rounded-lg px-2 py-1 text-xs"
         >
           {profiles.map((profile) => (
             <option key={profile.id} value={profile.id}>
