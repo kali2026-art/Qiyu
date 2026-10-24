@@ -1,5 +1,6 @@
 import { create } from 'zustand'
 import { normalizeMemoryContent, truncateMemoryContent } from '@shared/memory'
+import { DEFAULT_WALLPAPER_SETTINGS } from '@shared/types'
 import type {
   AppConfigView,
   ChatMessage,
@@ -16,7 +17,10 @@ import type {
   Persona,
   PersonaInput,
   Sticker,
-  StickerImportResult
+  StickerImportResult,
+  WallpaperImportResult,
+  WallpaperSelection,
+  WallpaperSettings
 } from '@shared/types'
 import { newId } from '../lib/id'
 import { messagePlainText } from '../lib/plainText'
@@ -27,6 +31,13 @@ interface StreamState {
 }
 
 export type ComposerMode = 'chat' | 'image'
+
+export type SettingsTab =
+  | 'models'
+  | 'image'
+  | 'personas'
+  | 'stickers'
+  | 'appearance'
 
 export interface ImageProgressState {
   messageId: string
@@ -59,6 +70,7 @@ export interface ChatState {
   imageProgress: Record<string, ImageProgressState>
   sidebarCollapsed: boolean
   settingsOpen: boolean
+  settingsTab: SettingsTab
   draft: string
   imageMode: ComposerMode
   error: string | null
@@ -119,8 +131,15 @@ export interface ChatState {
   importStickers: () => Promise<StickerImportResult>
   renameSticker: (id: string, name: string) => Promise<Sticker>
   deleteSticker: (id: string) => Promise<void>
+  importWallpapers: () => Promise<WallpaperImportResult>
+  deleteWallpaper: (id: string) => Promise<void>
+  applyConversationWallpaper: (selection: WallpaperSelection | null) => Promise<void>
+  setDefaultWallpaper: (selection: WallpaperSelection | null) => Promise<void>
+  changeWallpaperSettings: (patch: Partial<WallpaperSettings>) => void
+  resetWallpaperSettings: () => void
   setDraft: (draft: string) => void
   openSettings: () => void
+  openAppearanceSettings: () => void
   closeSettings: () => void
   sendMessage: (content: string) => Promise<void>
   sendSticker: (sticker: Sticker) => Promise<void>
@@ -166,6 +185,17 @@ function isBusy(state: ChatState): boolean {
   )
 }
 
+const WALLPAPER_SAVE_DELAY = 240
+let wallpaperSaveTimer: ReturnType<typeof setTimeout> | null = null
+
+function scheduleWallpaperSave(settings: WallpaperSettings): void {
+  if (wallpaperSaveTimer) clearTimeout(wallpaperSaveTimer)
+  wallpaperSaveTimer = setTimeout(() => {
+    wallpaperSaveTimer = null
+    void window.api?.saveWallpaperSettings(settings)
+  }, WALLPAPER_SAVE_DELAY)
+}
+
 export const useChatStore = create<ChatState>((set, get) => ({
   initialized: false,
   config: null,
@@ -179,6 +209,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
   imageProgress: {},
   sidebarCollapsed: false,
   settingsOpen: false,
+  settingsTab: 'models',
   draft: '',
   imageMode: 'chat',
   error: null,
@@ -795,8 +826,65 @@ export const useChatStore = create<ChatState>((set, get) => ({
     await get().reloadStickers()
   },
 
+  importWallpapers: async () => {
+    const result = await window.api.importWallpapers()
+    if (result.imported.length > 0) await get().reloadConfig()
+    return result
+  },
+
+  deleteWallpaper: async (id) => {
+    await window.api.deleteWallpaper(id)
+    await get().reloadConfig()
+  },
+
+  applyConversationWallpaper: async (selection) => {
+    const current = get().current
+    if (!current) return
+
+    await window.api.setConversationWallpaper(current.id, selection)
+    set((state) => {
+      const existing = state.current
+      if (!existing || existing.id !== current.id) return {}
+      const next = { ...existing }
+      if (selection) next.wallpaper = selection
+      else delete next.wallpaper
+      return { current: next }
+    })
+  },
+
+  setDefaultWallpaper: async (selection) => {
+    await window.api.setDefaultWallpaper(selection)
+    set((state) =>
+      state.config
+        ? {
+            config: {
+              ...state.config,
+              wallpaper: { ...state.config.wallpaper, defaultSelection: selection }
+            }
+          }
+        : {}
+    )
+  },
+
+  changeWallpaperSettings: (patch) => {
+    const config = get().config
+    if (!config) return
+
+    const settings = { ...config.wallpaper.settings, ...patch }
+    set({
+      config: { ...config, wallpaper: { ...config.wallpaper, settings } }
+    })
+    scheduleWallpaperSave(settings)
+  },
+
+  resetWallpaperSettings: () => {
+    get().changeWallpaperSettings(DEFAULT_WALLPAPER_SETTINGS)
+  },
+
   setDraft: (draft) => set({ draft }),
-  openSettings: () => set({ settingsOpen: true }),
+  openSettings: () => set({ settingsOpen: true, settingsTab: 'models' }),
+  openAppearanceSettings: () =>
+    set({ settingsOpen: true, settingsTab: 'appearance' }),
   closeSettings: () => set({ settingsOpen: false }),
 
   sendMessage: async (content) => {

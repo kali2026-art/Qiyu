@@ -4,6 +4,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 import SettingsDialog from '@renderer/components/SettingsDialog'
+import { DEFAULT_WALLPAPER_SETTINGS } from '@shared/types'
 import type {
   ImageProfileView,
   ModelProfileView,
@@ -96,6 +97,18 @@ function setup(overrides: Partial<ComponentProps<typeof SettingsDialog>> = {}) {
     onImportStickers: vi.fn().mockResolvedValue({ imported: [], errors: [] }),
     onRenameSticker: vi.fn().mockResolvedValue(stickers[0]),
     onDeleteSticker: vi.fn().mockResolvedValue(undefined),
+    wallpaperAssets: [],
+    wallpaperSettings: DEFAULT_WALLPAPER_SETTINGS,
+    wallpaperDefault: null,
+    wallpaperConversation: null,
+    hasConversation: true,
+    onImportWallpapers: vi.fn().mockResolvedValue({ imported: [], errors: [] }),
+    onDeleteWallpaper: vi.fn().mockResolvedValue(undefined),
+    onApplyConversationWallpaper: vi.fn().mockResolvedValue(undefined),
+    onSetDefaultWallpaper: vi.fn().mockResolvedValue(undefined),
+    onChangeWallpaperSettings: vi.fn(),
+    onResetWallpaperSettings: vi.fn(),
+    initialTab: 'models' as const,
     onClose: vi.fn(),
     ...overrides
   }
@@ -212,11 +225,11 @@ describe('SettingsDialog', () => {
     expect(props.onClose).toHaveBeenCalledTimes(1)
   })
 
-  it('顶部四个标签可切换', async () => {
+  it('顶部五个标签可切换', async () => {
     const user = userEvent.setup()
     setup()
 
-    expect(screen.getAllByRole('tab')).toHaveLength(4)
+    expect(screen.getAllByRole('tab')).toHaveLength(5)
     expect(
       screen.getByRole('tab', { name: '对话模型' }).getAttribute('aria-selected')
     ).toBe('true')
@@ -228,6 +241,13 @@ describe('SettingsDialog', () => {
     ).toBe('true')
     expect(screen.getByLabelText('生图配置表单')).not.toBeNull()
     expect(screen.queryByText('生图服务将在后续任务中实现。')).toBeNull()
+
+    await user.click(screen.getByRole('tab', { name: '外观壁纸' }))
+
+    expect(
+      screen.getByRole('tab', { name: '外观壁纸' }).getAttribute('aria-selected')
+    ).toBe('true')
+    expect(screen.getByText('背景壁纸')).not.toBeNull()
   })
 
   it('生图配置保存尺寸、步数与采样器', async () => {

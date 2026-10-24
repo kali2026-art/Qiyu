@@ -57,7 +57,7 @@ export default function Sidebar({
   return (
     <aside
       aria-label="会话列表"
-      className="glass glass-sheen relative z-10 flex shrink-0 flex-col overflow-hidden rounded-[26px] transition-[width] duration-150"
+      className="glass glass-veil glass-sheen relative z-10 flex shrink-0 flex-col overflow-hidden rounded-[26px] transition-[width] duration-150"
       style={{ width: collapsed ? 64 : 266 }}
     >
       <div className="flex h-12 items-center px-3">

@@ -8,6 +8,44 @@ export type ImageProvider = 'openai' | 'ark' | 'sdwebui' | 'comfyui'
 export type StickerSource = 'builtin' | 'user'
 export type MemorySource = 'auto' | 'manual'
 export type MemoryKind = 'core' | 'detail'
+export type WallpaperSource = 'file' | 'preset'
+export type WallpaperFit = 'cover' | 'contain'
+export type WallpaperPosition =
+  | 'top-left'
+  | 'top'
+  | 'top-right'
+  | 'center'
+  | 'bottom'
+
+export interface WallpaperAsset {
+  id: string
+  name: string
+  file: string
+  createdAt: number
+}
+
+export interface WallpaperSelection {
+  source: WallpaperSource
+  ref: string
+}
+
+export interface WallpaperSettings {
+  blur: number
+  scrim: number
+  fit: WallpaperFit
+  position: WallpaperPosition
+}
+
+export interface WallpaperConfig {
+  defaultSelection: WallpaperSelection | null
+  settings: WallpaperSettings
+  assets: WallpaperAsset[]
+}
+
+export interface WallpaperImportResult {
+  imported: WallpaperAsset[]
+  errors: { file: string; message: string }[]
+}
 
 export interface Sticker {
   id: string
@@ -48,6 +86,7 @@ export interface Conversation {
   profileId: string
   personaId: string | null
   messages: ChatMessage[]
+  wallpaper?: WallpaperSelection
 }
 
 export interface MemoryItem {
@@ -268,6 +307,7 @@ export interface AppConfig {
   personas: Persona[]
   stickers: Sticker[]
   sidebarCollapsed: boolean
+  wallpaper: WallpaperConfig
 }
 
 export interface ModelProfileView extends Omit<ModelProfile, 'apiKeyEnc'> {
@@ -318,6 +358,25 @@ export interface ConversationSummary {
 export const STICKER_NAME_MAX = 12
 export const STICKER_IMPORT_MAX_BYTES = 5 * 1024 * 1024
 export const STICKER_PROMPT_LIMIT = 40
+export const WALLPAPER_IMPORT_MAX_BYTES = 20 * 1024 * 1024
+export const WALLPAPER_MAX_EDGE = 2560
+export const WALLPAPER_NAME_MAX = 24
+export const WALLPAPER_BLUR_MAX = 24
+export const WALLPAPER_SCRIM_MIN = 0.18
+export const WALLPAPER_SCRIM_MAX = 0.7
+export const WALLPAPER_POSITIONS: WallpaperPosition[] = [
+  'top-left',
+  'top',
+  'top-right',
+  'center',
+  'bottom'
+]
+export const DEFAULT_WALLPAPER_SETTINGS: WallpaperSettings = {
+  blur: 6,
+  scrim: 0.28,
+  fit: 'cover',
+  position: 'center'
+}
 export const IMAGE_SIZE_MIN = 256
 export const IMAGE_SIZE_MAX = 2048
 export const IMAGE_SIZE_STEP = 64
@@ -465,4 +524,13 @@ export interface AppApi {
   deleteDiary(personaId: string | null, date: string): Promise<void>
   onDiaryUpdated(cb: (payload: DiaryUpdatedPayload) => void): () => void
   revealImage(conversationId: string, file: string): Promise<{ ok: true }>
+  importWallpapers(): Promise<WallpaperImportResult>
+  deleteWallpaper(id: string): Promise<{ ok: true }>
+  setDefaultWallpaper(selection: WallpaperSelection | null): Promise<{ ok: true }>
+  setConversationWallpaper(
+    id: string,
+    selection: WallpaperSelection | null
+  ): Promise<{ ok: true }>
+  saveWallpaperSettings(settings: WallpaperSettings): Promise<{ ok: true }>
+  tintTitleBar(selection: WallpaperSelection | null): Promise<{ ok: true }>
 }

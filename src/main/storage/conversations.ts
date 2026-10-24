@@ -1,7 +1,11 @@
 import { randomUUID } from 'node:crypto'
 import { readdir } from 'node:fs/promises'
 import { join } from 'node:path'
-import type { Conversation, ConversationSummary } from '../../shared/types'
+import type {
+  Conversation,
+  ConversationSummary,
+  WallpaperSelection
+} from '../../shared/types'
 import {
   KeyedQueue,
   atomicWriteJson,
@@ -133,6 +137,38 @@ export class ConversationRepo {
     })
   }
 
+  async setWallpaper(
+    id: string,
+    selection: WallpaperSelection | null
+  ): Promise<void> {
+    await this.mutate(id, (conversation) => {
+      if (selection) conversation.wallpaper = { ...selection }
+      else delete conversation.wallpaper
+    })
+  }
+
+  async countWallpaperUsage(assetId: string): Promise<number> {
+    await ensureDir(this.dir)
+    const files = (await readdir(this.dir)).filter((name) =>
+      name.endsWith('.json')
+    )
+    let count = 0
+    for (const file of files) {
+      try {
+        const conversation = await readJson<Conversation>(join(this.dir, file))
+        if (
+          conversation?.wallpaper?.source === 'file' &&
+          conversation.wallpaper.ref === assetId
+        ) {
+          count += 1
+        }
+      } catch {
+        // 损坏文件不计入引用
+      }
+    }
+    return count
+  }
+
   async save(conversation: Conversation): Promise<void> {
     const file = this.fileOf(conversation.id)
     await this.queue.run(conversation.id, () =>
@@ -182,6 +218,17 @@ export class ConversationRepo {
     if (conversation.personaId === undefined) {
       conversation.personaId = null
       changed = true
+    }
+    if (conversation.wallpaper !== undefined) {
+      const { source, ref } = conversation.wallpaper as Partial<WallpaperSelection>
+      const valid =
+        (source === 'file' || source === 'preset') &&
+        typeof ref === 'string' &&
+        ref.length > 0
+      if (!valid) {
+        delete conversation.wallpaper
+        changed = true
+      }
     }
     return { conversation, changed }
   }

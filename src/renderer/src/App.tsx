@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react'
+import { DEFAULT_WALLPAPER_SETTINGS } from '@shared/types'
 import AmbientBackground from './components/AmbientBackground'
 import ChatHeader from './components/ChatHeader'
 import Composer from './components/Composer'
@@ -9,6 +10,10 @@ import MessageList from './components/MessageList'
 import SettingsDialog from './components/SettingsDialog'
 import Sidebar from './components/Sidebar'
 import TitleBar from './components/TitleBar'
+import {
+  effectiveWallpaperSelection,
+  resolveWallpaper
+} from './lib/wallpaper'
 import { useChatStore } from './stores/chatStore'
 
 export default function App(): JSX.Element {
@@ -21,6 +26,20 @@ export default function App(): JSX.Element {
 
   const current = store.current
   const profiles = store.config?.profiles ?? []
+  const wallpaperSettings =
+    store.config?.wallpaper.settings ?? DEFAULT_WALLPAPER_SETTINGS
+  const wallpaperSelection = effectiveWallpaperSelection(current, store.config)
+  const wallpaper = resolveWallpaper(
+    wallpaperSelection,
+    store.config?.wallpaper.assets ?? []
+  )
+  const wallpaperKey = wallpaperSelection
+    ? `${wallpaperSelection.source}:${wallpaperSelection.ref}`
+    : ''
+
+  useEffect(() => {
+    void window.api?.tintTitleBar(wallpaperSelection)
+  }, [wallpaperKey, wallpaperSettings.scrim])
   const memoryButtonRef = useRef<HTMLButtonElement | null>(null)
   const personas = [...store.builtinPersonas, ...(store.config?.personas ?? [])]
   const memoryPersonaName =
@@ -47,8 +66,11 @@ export default function App(): JSX.Element {
   }
 
   return (
-    <div className="relative flex h-screen flex-col overflow-hidden text-ink">
-      <AmbientBackground />
+    <div
+      className="relative flex h-screen flex-col overflow-hidden text-ink"
+      style={{ ['--panel-alpha' as string]: wallpaper ? '0.92' : '1' }}
+    >
+      <AmbientBackground wallpaper={wallpaper} settings={wallpaperSettings} />
       <TitleBar />
       <div className="relative z-10 flex min-h-0 flex-1 gap-2.5 p-2.5 pt-1">
         <Sidebar
@@ -64,7 +86,7 @@ export default function App(): JSX.Element {
           onOpenSettings={store.openSettings}
         />
 
-        <div className="glass glass-sheen relative z-10 flex min-w-0 flex-1 flex-col overflow-hidden rounded-[30px]">
+        <div className="glass glass-veil glass-sheen relative z-10 flex min-w-0 flex-1 flex-col overflow-hidden rounded-[30px]">
           {store.diaryOpen ? (
             <DiaryView
               personas={personas}
@@ -91,6 +113,7 @@ export default function App(): JSX.Element {
                 onChangeProfile={(id) => void store.setProfile(id)}
                 onChangePersona={(id) => void store.setPersona(id)}
                 onOpenSettings={store.openSettings}
+                onOpenAppearance={store.openAppearanceSettings}
                 memoryCount={store.memory?.items.length ?? 0}
                 memoryDisabled={!current}
                 onOpenMemory={store.openMemory}
@@ -175,6 +198,18 @@ export default function App(): JSX.Element {
           onImportStickers={store.importStickers}
           onRenameSticker={store.renameSticker}
           onDeleteSticker={store.deleteSticker}
+          wallpaperAssets={store.config?.wallpaper.assets ?? []}
+          wallpaperSettings={wallpaperSettings}
+          wallpaperDefault={store.config?.wallpaper.defaultSelection ?? null}
+          wallpaperConversation={current?.wallpaper ?? null}
+          hasConversation={Boolean(current)}
+          onImportWallpapers={store.importWallpapers}
+          onDeleteWallpaper={store.deleteWallpaper}
+          onApplyConversationWallpaper={store.applyConversationWallpaper}
+          onSetDefaultWallpaper={store.setDefaultWallpaper}
+          onChangeWallpaperSettings={store.changeWallpaperSettings}
+          onResetWallpaperSettings={store.resetWallpaperSettings}
+          initialTab={store.settingsTab}
           onClose={store.closeSettings}
         />
       )}

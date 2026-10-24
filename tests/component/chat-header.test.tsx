@@ -36,6 +36,7 @@ function setup(overrides: Partial<React.ComponentProps<typeof ChatHeader>> = {})
     onChangeProfile: vi.fn(),
     onChangePersona: vi.fn(),
     onOpenSettings: vi.fn(),
+    onOpenAppearance: vi.fn(),
     memoryCount: 0,
     memoryDisabled: false,
     onOpenMemory: vi.fn(),

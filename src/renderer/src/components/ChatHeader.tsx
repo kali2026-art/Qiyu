@@ -13,6 +13,7 @@ export interface ChatHeaderProps {
   onChangeProfile: (id: string) => void
   onChangePersona: (id: string | null) => void
   onOpenSettings: () => void
+  onOpenAppearance: () => void
   memoryCount: number
   memoryDisabled: boolean
   onOpenMemory: () => void
@@ -30,6 +31,7 @@ export default function ChatHeader({
   onChangeProfile,
   onChangePersona,
   onOpenSettings,
+  onOpenAppearance,
   memoryCount,
   memoryDisabled,
   onOpenMemory,
@@ -79,6 +81,15 @@ export default function ChatHeader({
         className="glass-field interactive rounded-[11px] px-2.5 py-1 text-xs text-ink-secondary hover:text-ink disabled:opacity-40"
       >
         记忆 {memoryCount}
+      </button>
+
+      <button
+        type="button"
+        aria-label="更换壁纸"
+        onClick={onOpenAppearance}
+        className="glass-field interactive rounded-[11px] px-2.5 py-1 text-xs text-ink-secondary hover:text-ink"
+      >
+        壁纸
       </button>
 
       {profiles.length === 0 ? (

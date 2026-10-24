@@ -11,6 +11,8 @@
   --bg-sidebar: #f4ebdf;
   --surface: #f4ebdf;
   --surface-raised: #f8f1e7;
+  --surface-raised-rgb: 248 241 231;
+  --panel-alpha: 1;
   --surface-deep: #ece0d0;
   --border: rgba(120, 100, 78, 0.14);
   --border-strong: rgba(120, 100, 78, 0.26);
@@ -246,6 +248,38 @@ body {
   }
 }
 
+/* ---------- 壁纸层 ---------- */
+
+.wallpaper-layer {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: inherit;
+}
+
+.wallpaper-media {
+  position: absolute;
+  inset: -4%;
+  background-size: var(--wp-fit, cover);
+  background-position: var(--wp-position, center);
+  background-repeat: no-repeat;
+  filter: blur(var(--wp-blur, 6px));
+  transform: scale(1.03);
+  will-change: filter;
+}
+
+.wallpaper-scrim {
+  position: absolute;
+  inset: 0;
+  background: rgba(243, 233, 220, var(--wp-scrim, 0.28));
+  pointer-events: none;
+}
+
+/* 壁纸生效时主面板/侧栏改为微透，露出底层壁纸 */
+.glass-veil {
+  background: rgb(var(--surface-raised-rgb) / var(--panel-alpha));
+}
+
 /* ---------- 环境背景 ---------- */
 
 .ambient {
@@ -267,6 +301,10 @@ body {
   filter: blur(72px);
   opacity: 0.55;
   will-change: transform;
+}
+
+.ambient-wallpaper .ambient-blob {
+  opacity: 0.35;
 }
 
 .blob-peach {

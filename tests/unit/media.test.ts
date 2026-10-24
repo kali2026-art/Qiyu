@@ -6,7 +6,8 @@ const dataDir = resolve('C:/data/ai-chat')
 const roots = {
   images: join(dataDir, 'images'),
   stickers: join(dataDir, 'stickers'),
-  builtinStickers: resolve('C:/app/resources/stickers/builtin')
+  builtinStickers: resolve('C:/app/resources/stickers/builtin'),
+  wallpapers: join(dataDir, 'wallpapers')
 }
 
 describe('resolveMediaPath', () => {
@@ -26,6 +27,22 @@ describe('resolveMediaPath', () => {
     expect(resolveMediaPath('media://stickers/builtin/smile.png', roots)).toBe(
       join(roots.builtinStickers, 'smile.png')
     )
+  })
+
+  it('解析壁纸目录下的图片', () => {
+    expect(resolveMediaPath('media://wallpapers/a.png', roots)).toBe(
+      join(roots.wallpapers, 'a.png')
+    )
+    expect(resolveMediaPath('media://wallpapers/%E6%9A%96.png', roots)).toBe(
+      join(roots.wallpapers, '暖.png')
+    )
+  })
+
+  it('拒绝壁纸路径中的编码穿越与空路径', () => {
+    expect(
+      resolveMediaPath('media://wallpapers/%2e%2e/%2e%2e/config.json', roots)
+    ).toBeNull()
+    expect(resolveMediaPath('media://wallpapers/', roots)).toBeNull()
   })
 
   it('拒绝未知 host', () => {

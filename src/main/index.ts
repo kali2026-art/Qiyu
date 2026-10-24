@@ -1,4 +1,14 @@
-import { app, BrowserWindow, Menu, protocol, net, session, shell, safeStorage } from 'electron'
+import {
+  app,
+  BrowserWindow,
+  Menu,
+  nativeImage,
+  protocol,
+  net,
+  session,
+  shell,
+  safeStorage
+} from 'electron'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { ChatService } from './chat/service'
@@ -10,11 +20,17 @@ import { exportMemoryArchive } from './memory/archive'
 import { MemoryExtractor } from './memory/extractor'
 import { rebuildMemoryIndex } from './memory/rebuild'
 import { MemoryStore } from './memory/store'
-import type { MemoryArchiveResult, MemoryRebuildResult } from '../shared/types'
+import type {
+  MemoryArchiveResult,
+  MemoryRebuildResult,
+  WallpaperSelection
+} from '../shared/types'
+import { findWallpaperPreset } from '../shared/wallpapers'
 import { cleanupStaleTmp, ensureDir } from './storage/fs'
 import { ConfigStore } from './storage/config'
 import { ConversationRepo } from './storage/conversations'
 import { StickerService } from './stickers/service'
+import { WallpaperService, type WallpaperImageCodec } from './wallpaper/service'
 
 protocol.registerSchemesAsPrivileged([
   {
@@ -56,12 +72,14 @@ async function bootstrap(): Promise<void> {
   const dataDir = process.env.AI_CHAT_DATA_DIR ?? app.getPath('userData')
   const imagesDir = join(dataDir, 'images')
   const stickersDir = join(dataDir, 'stickers')
+  const wallpapersDir = join(dataDir, 'wallpapers')
   const builtinStickersDir = app.isPackaged
     ? join(process.resourcesPath, 'resources', 'stickers', 'builtin')
     : join(app.getAppPath(), 'resources', 'stickers', 'builtin')
 
   await ensureDir(dataDir)
   await ensureDir(stickersDir)
+  await ensureDir(wallpapersDir)
   await cleanupStaleTmp(dataDir, 24 * 60 * 60 * 1000)
 
   const configStore = new ConfigStore(dataDir, {
@@ -119,7 +137,8 @@ async function bootstrap(): Promise<void> {
     const filePath = resolveMediaPath(request.url, {
       images: imagesDir,
       stickers: stickersDir,
-      builtinStickers: builtinStickersDir
+      builtinStickers: builtinStickersDir,
+      wallpapers: wallpapersDir
     })
     if (!filePath) return new Response('Not found', { status: 404 })
     try {
@@ -142,11 +161,29 @@ async function bootstrap(): Promise<void> {
     })
   }
 
+  const wallpaperService = new WallpaperService(
+    wallpapersDir,
+    configStore,
+    repo,
+    nativeWallpaperCodec
+  )
+
+  const tintTitleBar = (selection: WallpaperSelection | null): void => {
+    if (process.platform !== 'win32' || !mainWindow) return
+    mainWindow.setTitleBarOverlay({
+      color: resolveTitleBarColor(selection, wallpaperService, configStore),
+      symbolColor: '#4a4137',
+      height: 40
+    })
+  }
+
   registerIpc({
     configStore,
     repo,
     chatService,
     stickerService: new StickerService(stickersDir, builtinStickersDir, configStore),
+    wallpaperService,
+    tintTitleBar,
     memoryStore,
     diaryService,
     imagesRoot: imagesDir,
@@ -238,3 +275,107 @@ function createWindow(): void {
 app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') app.quit()
 })
+
+const WARM_TITLEBAR = { r: 243, g: 212, b: 202 }
+const FALLBACK_TITLEBAR = '#f3d4ca'
+
+const nativeWallpaperCodec: WallpaperImageCodec = {
+  async normalize(file, maxEdge) {
+    const image = nativeImage.createFromPath(file)
+    if (image.isEmpty()) return null
+
+    let target = image
+    const { width, height } = image.getSize()
+    const longest = Math.max(width, height)
+    if (longest > maxEdge) {
+      const ratio = maxEdge / longest
+      target = image.resize({
+        width: Math.max(1, Math.round(width * ratio)),
+        height: Math.max(1, Math.round(height * ratio)),
+        quality: 'good'
+      })
+    }
+
+    return hasAlphaChannel(target)
+      ? { data: target.toPNG(), extension: '.png' }
+      : { data: target.toJPEG(90), extension: '.jpg' }
+  }
+}
+
+function hasAlphaChannel(image: Electron.NativeImage): boolean {
+  const bitmap = image.toBitmap()
+  for (let index = 3; index < bitmap.length; index += 4 * 37) {
+    if (bitmap[index] < 255) return true
+  }
+  return false
+}
+
+function resolveTitleBarColor(
+  selection: WallpaperSelection | null,
+  service: WallpaperService,
+  config: ConfigStore
+): string {
+  if (!selection) return FALLBACK_TITLEBAR
+
+  let sampled: { r: number; g: number; b: number } | null = null
+  if (selection.source === 'preset') {
+    const preset = findWallpaperPreset(selection.ref)
+    sampled = preset ? hexToRgb(preset.overlay) : null
+  } else {
+    const file = service.resolveFileById(selection.ref)
+    sampled = file ? sampleImageColor(file) : null
+  }
+  if (!sampled) return FALLBACK_TITLEBAR
+
+  const scrim = config.getWallpaperConfig().settings.scrim
+  return rgbToHex(mixColor(sampled, WARM_TITLEBAR, scrim + 0.3))
+}
+
+function sampleImageColor(file: string): { r: number; g: number; b: number } | null {
+  const image = nativeImage.createFromPath(file)
+  if (image.isEmpty()) return null
+  const bitmap = image.resize({ width: 8, height: 8, quality: 'good' }).toBitmap()
+  let r = 0
+  let g = 0
+  let b = 0
+  const pixels = Math.floor(bitmap.length / 4)
+  if (pixels === 0) return null
+  for (let index = 0; index < pixels; index += 1) {
+    const offset = index * 4
+    b += bitmap[offset]
+    g += bitmap[offset + 1]
+    r += bitmap[offset + 2]
+  }
+  return {
+    r: Math.round(r / pixels),
+    g: Math.round(g / pixels),
+    b: Math.round(b / pixels)
+  }
+}
+
+function hexToRgb(hex: string): { r: number; g: number; b: number } {
+  const value = hex.replace('#', '')
+  return {
+    r: parseInt(value.slice(0, 2), 16),
+    g: parseInt(value.slice(2, 4), 16),
+    b: parseInt(value.slice(4, 6), 16)
+  }
+}
+
+function mixColor(
+  from: { r: number; g: number; b: number },
+  to: { r: number; g: number; b: number },
+  weight: number
+): { r: number; g: number; b: number } {
+  const ratio = Math.min(1, Math.max(0, weight))
+  return {
+    r: Math.round(from.r + (to.r - from.r) * ratio),
+    g: Math.round(from.g + (to.g - from.g) * ratio),
+    b: Math.round(from.b + (to.b - from.b) * ratio)
+  }
+}
+
+function rgbToHex(color: { r: number; g: number; b: number }): string {
+  const toHex = (value: number): string => value.toString(16).padStart(2, '0')
+  return `#${toHex(color.r)}${toHex(color.g)}${toHex(color.b)}`
+}

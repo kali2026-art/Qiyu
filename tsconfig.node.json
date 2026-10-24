@@ -22,5 +22,9 @@
     "tests/unit/**/*.ts",
     "tests/e2e/**/*.ts"
   ],
-  "exclude": ["tests/unit/chat-store-image.test.ts", "tests/unit/chat-store-memory.test.ts"]
+  "exclude": [
+    "tests/unit/chat-store-image.test.ts",
+    "tests/unit/chat-store-memory.test.ts",
+    "tests/unit/wallpaper-resolve.test.ts"
+  ]
 }

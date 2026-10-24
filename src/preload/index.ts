@@ -74,7 +74,17 @@ const api: AppApi = {
     ipcRenderer.invoke('diary:delete', { personaId, date }),
   onDiaryUpdated: (callback) => subscribe('diary:updated', callback),
   revealImage: (conversationId: string, file: string) =>
-    ipcRenderer.invoke('image:reveal', { conversationId, file })
+    ipcRenderer.invoke('image:reveal', { conversationId, file }),
+  importWallpapers: () => ipcRenderer.invoke('wallpaper:import'),
+  deleteWallpaper: (id) => ipcRenderer.invoke('wallpaper:delete', { id }),
+  setDefaultWallpaper: (selection) =>
+    ipcRenderer.invoke('wallpaper:setDefault', { selection }),
+  setConversationWallpaper: (id, selection) =>
+    ipcRenderer.invoke('wallpaper:setConversation', { id, selection }),
+  saveWallpaperSettings: (settings) =>
+    ipcRenderer.invoke('wallpaper:saveSettings', settings),
+  tintTitleBar: (selection) =>
+    ipcRenderer.invoke('wallpaper:tintTitleBar', { selection })
 }
 
 contextBridge.exposeInMainWorld('api', api)

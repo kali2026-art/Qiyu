@@ -13,8 +13,21 @@ import type {
   ModelProfileView,
   Persona,
   PersonaInput,
-  Sticker
+  Sticker,
+  WallpaperAsset,
+  WallpaperConfig,
+  WallpaperPosition,
+  WallpaperSelection,
+  WallpaperSettings
 } from '../../shared/types'
+import {
+  DEFAULT_WALLPAPER_SETTINGS,
+  WALLPAPER_BLUR_MAX,
+  WALLPAPER_POSITIONS,
+  WALLPAPER_SCRIM_MAX,
+  WALLPAPER_SCRIM_MIN
+} from '../../shared/types'
+import { findWallpaperPreset } from '../../shared/wallpapers'
 import { KeyedQueue, atomicWriteJson, ensureDir, readJson } from './fs'
 import { BUILTIN_PERSONAS } from '../personas/builtin'
 import { validateImageProfileInput } from '../image/validate'
@@ -49,7 +62,74 @@ function defaultConfig(): AppConfig {
     activeImageProfileId: null,
     personas: [],
     stickers: [],
-    sidebarCollapsed: false
+    sidebarCollapsed: false,
+    wallpaper: {
+      defaultSelection: null,
+      settings: { ...DEFAULT_WALLPAPER_SETTINGS },
+      assets: []
+    }
+  }
+}
+
+function normalizeWallpaperAssets(raw: unknown): WallpaperAsset[] {
+  if (!Array.isArray(raw)) return []
+  return raw
+    .filter(
+      (asset): asset is WallpaperAsset =>
+        !!asset &&
+        typeof asset.id === 'string' &&
+        typeof asset.name === 'string' &&
+        typeof asset.file === 'string'
+    )
+    .map((asset) => ({
+      id: asset.id,
+      name: asset.name,
+      file: asset.file,
+      createdAt: typeof asset.createdAt === 'number' ? asset.createdAt : 0
+    }))
+}
+
+export function normalizeWallpaperSelection(
+  raw: unknown,
+  assets: WallpaperAsset[]
+): WallpaperSelection | null {
+  if (!raw || typeof raw !== 'object') return null
+  const value = raw as Partial<WallpaperSelection>
+  if (typeof value.ref !== 'string' || value.ref.length === 0) return null
+  if (value.source === 'preset') {
+    return findWallpaperPreset(value.ref) ? { source: 'preset', ref: value.ref } : null
+  }
+  if (value.source === 'file') {
+    return assets.some((asset) => asset.id === value.ref)
+      ? { source: 'file', ref: value.ref }
+      : null
+  }
+  return null
+}
+
+export function normalizeWallpaperSettings(raw: unknown): WallpaperSettings {
+  const value = (raw && typeof raw === 'object' ? raw : {}) as Partial<WallpaperSettings>
+  return {
+    blur: clamp(value.blur ?? DEFAULT_WALLPAPER_SETTINGS.blur, 0, WALLPAPER_BLUR_MAX),
+    scrim: clamp(
+      value.scrim ?? DEFAULT_WALLPAPER_SETTINGS.scrim,
+      WALLPAPER_SCRIM_MIN,
+      WALLPAPER_SCRIM_MAX
+    ),
+    fit: value.fit === 'contain' ? 'contain' : 'cover',
+    position: WALLPAPER_POSITIONS.includes(value.position as WallpaperPosition)
+      ? (value.position as WallpaperPosition)
+      : DEFAULT_WALLPAPER_SETTINGS.position
+  }
+}
+
+function normalizeWallpaperConfig(raw: unknown): WallpaperConfig {
+  const value = (raw && typeof raw === 'object' ? raw : {}) as Partial<WallpaperConfig>
+  const assets = normalizeWallpaperAssets(value.assets)
+  return {
+    defaultSelection: normalizeWallpaperSelection(value.defaultSelection, assets),
+    settings: normalizeWallpaperSettings(value.settings),
+    assets
   }
 }
 
@@ -87,7 +167,8 @@ function normalizeConfig(raw: unknown): AppConfig {
     activeImageProfileId,
     personas: Array.isArray(data.personas) ? data.personas : [],
     stickers: Array.isArray(data.stickers) ? data.stickers : [],
-    sidebarCollapsed: data.sidebarCollapsed === true
+    sidebarCollapsed: data.sidebarCollapsed === true,
+    wallpaper: normalizeWallpaperConfig(data.wallpaper)
   }
 }
 
@@ -340,6 +421,41 @@ export class ConfigStore {
 
   async saveStickers(stickers: Sticker[]): Promise<void> {
     this.config.stickers = stickers.map((sticker) => ({ ...sticker }))
+    await this.persist()
+  }
+
+  getWallpaperConfig(): WallpaperConfig {
+    const wallpaper = this.config.wallpaper
+    return {
+      defaultSelection: wallpaper.defaultSelection
+        ? { ...wallpaper.defaultSelection }
+        : null,
+      settings: { ...wallpaper.settings },
+      assets: wallpaper.assets.map((asset) => ({ ...asset }))
+    }
+  }
+
+  getWallpaperAssets(): WallpaperAsset[] {
+    return this.config.wallpaper.assets.map((asset) => ({ ...asset }))
+  }
+
+  async saveWallpaperAssets(assets: WallpaperAsset[]): Promise<void> {
+    this.config.wallpaper.assets = assets.map((asset) => ({ ...asset }))
+    await this.persist()
+  }
+
+  async setDefaultWallpaper(selection: WallpaperSelection | null): Promise<void> {
+    const normalized = normalizeWallpaperSelection(
+      selection,
+      this.config.wallpaper.assets
+    )
+    if (selection && !normalized) throw new Error('壁纸不存在')
+    this.config.wallpaper.defaultSelection = normalized
+    await this.persist()
+  }
+
+  async saveWallpaperSettings(settings: WallpaperSettings): Promise<void> {
+    this.config.wallpaper.settings = normalizeWallpaperSettings(settings)
     await this.persist()
   }
 

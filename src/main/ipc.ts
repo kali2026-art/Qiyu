@@ -17,7 +17,9 @@ import type {
   MemoryUpdateInput,
   ModelProfileInput,
   PersonaInput,
-  Sticker
+  Sticker,
+  WallpaperSelection,
+  WallpaperSettings
 } from '../shared/types'
 import { buildContextMessages } from './chat/context'
 import { buildStickerInstruction } from './chat/prompt'
@@ -42,14 +44,18 @@ import { buildMemoryBlock } from './memory/inject'
 import type { MemoryStore } from './memory/store'
 import { BUILTIN_PERSONAS } from './personas/builtin'
 import type { ConfigStore } from './storage/config'
+import { normalizeWallpaperSelection } from './storage/config'
 import type { ConversationRepo } from './storage/conversations'
 import type { StickerService } from './stickers/service'
+import type { WallpaperService } from './wallpaper/service'
 
 export interface IpcDeps {
   configStore: ConfigStore
   repo: ConversationRepo
   chatService: ChatService
   stickerService: StickerService
+  wallpaperService: WallpaperService
+  tintTitleBar: (selection: WallpaperSelection | null) => void
   memoryStore: MemoryStore
   diaryService: DiaryService
   imagesRoot: string
@@ -78,6 +84,8 @@ export function registerIpc(deps: IpcDeps): void {
     repo,
     chatService,
     stickerService,
+    wallpaperService,
+    tintTitleBar,
     memoryStore,
     diaryService,
     imagesRoot,
@@ -276,6 +284,70 @@ export function registerIpc(deps: IpcDeps): void {
     await stickerService.delete(id)
     return { ok: true }
   })
+
+  const requireWallpaperSelection = (
+    selection: WallpaperSelection | null
+  ): WallpaperSelection | null => {
+    if (!selection) return null
+    const normalized = normalizeWallpaperSelection(
+      selection,
+      configStore.getWallpaperAssets()
+    )
+    if (!normalized) throw new AppError('not_found', '壁纸不存在')
+    return normalized
+  }
+
+  ipcMain.handle('wallpaper:import', async () => {
+    const result = await dialog.showOpenDialog({
+      title: '导入壁纸',
+      properties: ['openFile', 'multiSelections'],
+      filters: [{ name: '图片', extensions: ['png', 'jpg', 'jpeg', 'webp'] }]
+    })
+    if (result.canceled || result.filePaths.length === 0) {
+      return { imported: [], errors: [] }
+    }
+    return wallpaperService.import(result.filePaths)
+  })
+
+  ipcMain.handle('wallpaper:delete', async (_event, { id }: { id: string }) => {
+    await wallpaperService.delete(id)
+    return { ok: true }
+  })
+
+  ipcMain.handle(
+    'wallpaper:setDefault',
+    async (_event, { selection }: { selection: WallpaperSelection | null }) => {
+      await configStore.setDefaultWallpaper(requireWallpaperSelection(selection))
+      return { ok: true }
+    }
+  )
+
+  ipcMain.handle(
+    'wallpaper:setConversation',
+    async (
+      _event,
+      { id, selection }: { id: string; selection: WallpaperSelection | null }
+    ) => {
+      await repo.setWallpaper(id, requireWallpaperSelection(selection))
+      return { ok: true }
+    }
+  )
+
+  ipcMain.handle(
+    'wallpaper:saveSettings',
+    async (_event, settings: WallpaperSettings) => {
+      await configStore.saveWallpaperSettings(settings)
+      return { ok: true }
+    }
+  )
+
+  ipcMain.handle(
+    'wallpaper:tintTitleBar',
+    (_event, { selection }: { selection: WallpaperSelection | null }) => {
+      tintTitleBar(requireWallpaperSelection(selection))
+      return { ok: true }
+    }
+  )
 
   ipcMain.handle(
     'config:saveImageProfile',

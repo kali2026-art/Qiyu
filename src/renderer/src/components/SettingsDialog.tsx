@@ -7,8 +7,14 @@ import type {
   Persona,
   PersonaInput,
   Sticker,
-  StickerImportResult
+  StickerImportResult,
+  WallpaperAsset,
+  WallpaperImportResult,
+  WallpaperSelection,
+  WallpaperSettings
 } from '@shared/types'
+import type { SettingsTab } from '../stores/chatStore'
+import AppearanceTab from './settings/AppearanceTab'
 import ImageTab from './settings/ImageTab'
 import ModelsTab from './settings/ModelsTab'
 import PersonasTab from './settings/PersonasTab'
@@ -46,16 +52,32 @@ export interface SettingsDialogProps {
   onRenameSticker: (id: string, name: string) => Promise<Sticker>
   onDeleteSticker: (id: string) => Promise<void>
 
+  wallpaperAssets: WallpaperAsset[]
+  wallpaperSettings: WallpaperSettings
+  wallpaperDefault: WallpaperSelection | null
+  wallpaperConversation: WallpaperSelection | null
+  hasConversation: boolean
+  onImportWallpapers: () => Promise<WallpaperImportResult>
+  onDeleteWallpaper: (id: string) => Promise<void>
+  onApplyConversationWallpaper: (
+    selection: WallpaperSelection | null
+  ) => Promise<void>
+  onSetDefaultWallpaper: (selection: WallpaperSelection | null) => Promise<void>
+  onChangeWallpaperSettings: (patch: Partial<WallpaperSettings>) => void
+  onResetWallpaperSettings: () => void
+
+  initialTab: SettingsTab
   onClose: () => void
 }
 
-type TabId = 'models' | 'image' | 'personas' | 'stickers'
+type TabId = SettingsTab
 
 const TABS: { id: TabId; label: string }[] = [
   { id: 'models', label: '对话模型' },
   { id: 'image', label: '生图服务' },
   { id: 'personas', label: '预设人格' },
-  { id: 'stickers', label: '表情包' }
+  { id: 'stickers', label: '表情包' },
+  { id: 'appearance', label: '外观壁纸' }
 ]
 
 export default function SettingsDialog({
@@ -80,9 +102,21 @@ export default function SettingsDialog({
   onImportStickers,
   onRenameSticker,
   onDeleteSticker,
+  wallpaperAssets,
+  wallpaperSettings,
+  wallpaperDefault,
+  wallpaperConversation,
+  hasConversation,
+  onImportWallpapers,
+  onDeleteWallpaper,
+  onApplyConversationWallpaper,
+  onSetDefaultWallpaper,
+  onChangeWallpaperSettings,
+  onResetWallpaperSettings,
+  initialTab,
   onClose
 }: SettingsDialogProps): JSX.Element {
-  const [activeTab, setActiveTab] = useState<TabId>('models')
+  const [activeTab, setActiveTab] = useState<TabId>(initialTab)
   const dialogRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
@@ -201,6 +235,22 @@ export default function SettingsDialog({
             onImport={onImportStickers}
             onRename={onRenameSticker}
             onDelete={onDeleteSticker}
+          />
+        )}
+
+        {activeTab === 'appearance' && (
+          <AppearanceTab
+            assets={wallpaperAssets}
+            settings={wallpaperSettings}
+            defaultSelection={wallpaperDefault}
+            conversationSelection={wallpaperConversation}
+            hasConversation={hasConversation}
+            onImport={onImportWallpapers}
+            onDelete={onDeleteWallpaper}
+            onApplyToConversation={onApplyConversationWallpaper}
+            onSetDefault={onSetDefaultWallpaper}
+            onChangeSettings={onChangeWallpaperSettings}
+            onResetSettings={onResetWallpaperSettings}
           />
         )}
       </div>

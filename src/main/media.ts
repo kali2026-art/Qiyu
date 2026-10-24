@@ -4,6 +4,7 @@ export interface MediaRoots {
   images: string
   stickers: string
   builtinStickers: string
+  wallpapers: string
 }
 
 export function resolveMediaPath(
@@ -53,6 +54,8 @@ export function resolveMediaPath(
 
   if (url.hostname === 'images') {
     root = roots.images
+  } else if (url.hostname === 'wallpapers') {
+    root = roots.wallpapers
   } else if (url.hostname === 'stickers') {
     const [scope, ...remaining] = segments
     if (scope === 'builtin') {
