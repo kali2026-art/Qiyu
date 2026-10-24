@@ -279,7 +279,7 @@ export class ConfigStore {
       apiKeyEnc = this.safeStorage.encryptString(apiKey).toString('base64')
     } else if (existing) {
       apiKeyEnc = existing.apiKeyEnc
-    } else if (clean.provider === 'openai') {
+    } else if (clean.provider === 'openai' || clean.provider === 'ark') {
       throw new Error('请填写 API Key')
     }
 

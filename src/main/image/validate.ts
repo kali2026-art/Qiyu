@@ -8,7 +8,10 @@ import {
   IMAGE_SIZE_STEP
 } from '../../shared/types'
 
-const PROVIDERS: ImageProvider[] = ['openai', 'sdwebui', 'comfyui']
+const PROVIDERS: ImageProvider[] = ['openai', 'ark', 'sdwebui', 'comfyui']
+
+/** 火山方舟 Seedream 要求总像素不低于该值（约等于 1024×900） */
+const ARK_MIN_PIXELS = 921600
 
 export interface CleanImageProfileInput {
   id?: string
@@ -55,6 +58,9 @@ export function validateImageProfileInput(
 
   const width = assertSize(input.width)
   const height = assertSize(input.height)
+  if (provider === 'ark' && width * height < ARK_MIN_PIXELS) {
+    throw new Error('火山方舟要求总像素不少于 921600，例如 1024×1024')
+  }
   const steps = Math.floor(input.steps)
   if (!Number.isFinite(steps) || steps < 1 || steps > 150) {
     throw new Error('采样步数需在 1–150 之间')

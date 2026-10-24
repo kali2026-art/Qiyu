@@ -27,4 +27,5 @@ export interface AdapterDeps {
   fetchImpl?: typeof fetch
   delay?: (ms: number) => Promise<void>
   now?: () => number
+  toPng?: (buffer: Buffer) => Buffer | Promise<Buffer>
 }

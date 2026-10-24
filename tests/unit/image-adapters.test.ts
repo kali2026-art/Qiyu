@@ -6,6 +6,10 @@ import { createAdapter } from '../../src/main/image'
 const PNG_BASE64 =
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='
 
+const JPEG_BASE64 = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10]).toString(
+  'base64'
+)
+
 const profile: ImageProfileSecret = {
   provider: 'openai',
   baseUrl: 'https://api.example.com/v1/',
@@ -104,6 +108,75 @@ describe('OpenAI 适配器', () => {
         signal: new AbortController().signal
       })
     ).rejects.toMatchObject({ code: 'server' })
+  })
+})
+
+describe('火山方舟适配器', () => {
+  const arkProfile: ImageProfileSecret = {
+    ...profile,
+    provider: 'ark',
+    baseUrl: 'https://ark.cn-beijing.volces.com/api/v3/',
+    model: 'doubao-seedream-4-5-251128',
+    width: 1024,
+    height: 1024
+  }
+
+  it('请求 b64_json 并关闭水印，JPEG 转为 PNG', async () => {
+    const calls: Array<{ url: string; body: Record<string, unknown> }> = []
+    const adapter = createAdapter('ark', {
+      toPng: () => Buffer.from(PNG_BASE64, 'base64'),
+      fetchImpl: (async (url: string, init: RequestInit) => {
+        calls.push({ url, body: JSON.parse(String(init.body)) })
+        return new Response(
+          JSON.stringify({ data: [{ b64_json: JPEG_BASE64 }] }),
+          { status: 200, headers: { 'content-type': 'application/json' } }
+        )
+      }) as unknown as typeof fetch
+    })
+
+    const result = await adapter.generate({
+      profile: arkProfile,
+      prompt: '一只猫',
+      signal: new AbortController().signal
+    })
+
+    expect(result.width).toBe(1)
+    expect(calls[0].url).toBe(
+      'https://ark.cn-beijing.volces.com/api/v3/images/generations'
+    )
+    expect(calls[0].body).toMatchObject({
+      model: 'doubao-seedream-4-5-251128',
+      size: '1024x1024',
+      response_format: 'b64_json',
+      watermark: false,
+      sequential_image_generation: 'disabled'
+    })
+    expect(calls[0].body.n).toBeUndefined()
+    expect(String(calls[0].body.prompt)).toContain('模糊')
+  })
+
+  it('未填写模型 ID 时报错', async () => {
+    const adapter = createAdapter('ark', {
+      fetchImpl: (async () => new Response('{}', { status: 200 })) as unknown as typeof fetch
+    })
+
+    await expect(
+      adapter.generate({
+        profile: { ...arkProfile, model: '' },
+        prompt: '缺模型',
+        signal: new AbortController().signal
+      })
+    ).rejects.toThrow('请填写火山方舟模型 ID')
+  })
+
+  it('模型列表返回 404 时仍视为接口可达', async () => {
+    const adapter = createAdapter('ark', {
+      fetchImpl: (async () =>
+        new Response('not found', { status: 404 })) as unknown as typeof fetch
+    })
+
+    const result = await adapter.testConnection(arkProfile)
+    expect(result.ok).toBe(true)
   })
 })
 

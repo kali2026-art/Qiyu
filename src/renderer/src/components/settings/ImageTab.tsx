@@ -29,9 +29,17 @@ export interface ImageTabProps {
 
 const PROVIDERS: { value: ImageProvider; label: string }[] = [
   { value: 'openai', label: 'OpenAI 兼容' },
+  { value: 'ark', label: '火山方舟 Seedream' },
   { value: 'sdwebui', label: 'SD WebUI' },
   { value: 'comfyui', label: 'ComfyUI' }
 ]
+
+const ARK_DEFAULT_BASE_URL = 'https://ark.cn-beijing.volces.com/api/v3'
+const ARK_MIN_PIXELS = 921600
+
+function needsApiKey(provider: ImageProvider): boolean {
+  return provider === 'openai' || provider === 'ark'
+}
 
 interface FormState {
   id: string | null
@@ -98,6 +106,21 @@ export default function ImageTab({
     setForm((previous) => ({ ...previous, [key]: value }))
   }
 
+  function handleProviderChange(provider: ImageProvider): void {
+    setForm((previous) => {
+      const next = { ...previous, provider }
+      const pixels = Number(previous.width) * Number(previous.height)
+      if (provider === 'ark') {
+        if (!previous.baseUrl.trim()) next.baseUrl = ARK_DEFAULT_BASE_URL
+        if (!Number.isFinite(pixels) || pixels < ARK_MIN_PIXELS) {
+          next.width = '1024'
+          next.height = '1024'
+        }
+      }
+      return next
+    })
+  }
+
   function buildInput(): ImageProfileInput {
     const input: ImageProfileInput = {
       name: form.name.trim(),
@@ -109,7 +132,7 @@ export default function ImageTab({
     }
     if (form.id) input.id = form.id
     if (form.model.trim()) input.model = form.model.trim()
-    if (form.provider === 'openai' && form.apiKey.trim()) {
+    if (needsApiKey(form.provider) && form.apiKey.trim()) {
       input.apiKey = form.apiKey.trim()
     }
     if (form.provider === 'sdwebui' && form.sampler.trim()) {
@@ -199,7 +222,12 @@ export default function ImageTab({
     }
   }
 
-  const modelLabel = form.provider === 'comfyui' ? 'checkpoint' : '模型'
+  const modelLabel =
+    form.provider === 'comfyui'
+      ? 'checkpoint'
+      : form.provider === 'ark'
+        ? '模型 ID'
+        : '模型'
 
   return (
     <div className="flex min-h-0 flex-1">
@@ -274,7 +302,7 @@ export default function ImageTab({
             <GlassSelect
               ariaLabel="服务类型"
               value={form.provider}
-              onChange={(value) => update('provider', value as ImageProvider)}
+              onChange={(value) => handleProviderChange(value as ImageProvider)}
               size="md"
               className="w-full"
               options={PROVIDERS.map((provider) => ({
@@ -301,7 +329,9 @@ export default function ImageTab({
                   ? 'http://127.0.0.1:8188'
                   : form.provider === 'sdwebui'
                     ? 'http://127.0.0.1:7860'
-                    : 'https://api.example.com/v1'
+                    : form.provider === 'ark'
+                      ? ARK_DEFAULT_BASE_URL
+                      : 'https://api.example.com/v1'
               }
               className={FIELD_CLASS}
             />
@@ -326,7 +356,9 @@ export default function ImageTab({
                     ? '选择或手动填写 checkpoint 文件名'
                     : form.provider === 'sdwebui'
                       ? '留空使用当前已加载模型'
-                      : '例如 dall-e-3'
+                      : form.provider === 'ark'
+                        ? '例如 doubao-seedream-4-5-251128 或接入点 ID'
+                        : '例如 dall-e-3'
                 }
                 className={FIELD_CLASS}
               />
@@ -355,7 +387,7 @@ export default function ImageTab({
             )}
           </div>
 
-          {form.provider === 'openai' && (
+          {needsApiKey(form.provider) && (
             <div>
               <label
                 htmlFor="image-api-key"
@@ -438,6 +470,12 @@ export default function ImageTab({
               />
             </div>
           </div>
+
+          {form.provider === 'ark' && (
+            <p className="text-[11px] text-ink-tertiary">
+              方舟要求宽×高总像素 ≥ 921600（如 1024×1024），单边 256–2048。接口返回 JPEG，保存时会自动转为 PNG。
+            </p>
+          )}
 
           {form.provider === 'sdwebui' && (
             <div>

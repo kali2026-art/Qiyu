@@ -92,6 +92,33 @@ describe('ConfigStore image profiles', () => {
     ).rejects.toThrow('请填写 API Key')
   })
 
+  it('火山方舟配置的总像素不足时报错', async () => {
+    await expect(
+      store.saveImageProfile({
+        ...baseInput,
+        provider: 'ark',
+        baseUrl: 'https://ark.cn-beijing.volces.com/api/v3',
+        model: 'doubao-seedream-4-5-251128',
+        width: 512,
+        height: 768,
+        apiKey: 'ark-key'
+      })
+    ).rejects.toThrow('总像素不少于 921600')
+  })
+
+  it('火山方舟配置缺少密钥时报错', async () => {
+    await expect(
+      store.saveImageProfile({
+        ...baseInput,
+        provider: 'ark',
+        baseUrl: 'https://ark.cn-beijing.volces.com/api/v3',
+        model: 'doubao-seedream-4-5-251128',
+        width: 1024,
+        height: 1024
+      })
+    ).rejects.toThrow('请填写 API Key')
+  })
+
   it('切换与删除默认配置时正确回退', async () => {
     const a = await store.saveImageProfile(baseInput)
     const b = await store.saveImageProfile({ ...baseInput, name: '第二套' })

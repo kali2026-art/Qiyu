@@ -28,7 +28,7 @@ export async function testImageConnection(
   profile: ImageProfileSecret,
   deps: AdapterDeps = {}
 ): Promise<{ ok: boolean; message: string }> {
-  if (profile.provider === 'openai' && !profile.apiKey) {
+  if ((profile.provider === 'openai' || profile.provider === 'ark') && !profile.apiKey) {
     return { ok: false, message: '请填写 API Key' }
   }
 

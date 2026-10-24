@@ -1,4 +1,5 @@
 import type { ImageProvider } from '../../shared/types'
+import { createArkAdapter } from './ark'
 import { createComfyuiAdapter } from './comfyui'
 import { createOpenAIAdapter } from './openai'
 import { createSdWebuiAdapter } from './sdwebui'
@@ -15,6 +16,8 @@ export function createAdapter(
   switch (provider) {
     case 'openai':
       return createOpenAIAdapter(deps)
+    case 'ark':
+      return createArkAdapter(deps)
     case 'sdwebui':
       return createSdWebuiAdapter(deps)
     case 'comfyui':
