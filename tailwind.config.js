@@ -13,6 +13,7 @@ module.exports = {
         'ink-secondary': 'var(--text-secondary)',
         'ink-tertiary': 'var(--text-tertiary)',
         accent: 'var(--accent)',
+        'accent-deep': 'var(--accent-deep)',
         'accent-soft': 'var(--accent-soft)',
         code: 'var(--code-bg)',
         danger: 'var(--danger)'

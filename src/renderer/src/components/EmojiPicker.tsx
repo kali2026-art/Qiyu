@@ -95,37 +95,43 @@ export default function EmojiPicker({
       role="dialog"
       aria-label="表情与表情包"
       onKeyDown={handleKeyDown}
-      className="glass-strong animate-pop-in w-[336px] rounded-2xl p-2"
+      className="glass-strong animate-pop-in w-[336px] rounded-[22px] p-2"
     >
-      <div role="tablist" aria-label="表情面板" className="mb-2 flex gap-1">
-        <button
-          type="button"
-          role="tab"
-          aria-selected={activeTab === 'emoji'}
-          onClick={() => setTab('emoji')}
-          className={`interactive rounded-lg px-2 py-1 text-xs ${
-            activeTab === 'emoji'
-              ? 'bg-accent-soft text-ink shadow-[inset_0_1px_0_rgba(255,255,255,0.6)]'
-              : 'text-ink-secondary hover:text-ink'
-          }`}
+      <div className="mb-2 flex items-center gap-2">
+        <div
+          role="tablist"
+          aria-label="表情面板"
+          className="inline-flex items-center gap-[3px] rounded-[12px] bg-[var(--surface-deep)] p-[3px] shadow-[var(--nm-in)]"
         >
-          Emoji
-        </button>
-        {!hideStickers && (
           <button
             type="button"
             role="tab"
-            aria-selected={activeTab === 'sticker'}
-            onClick={() => setTab('sticker')}
-            className={`interactive rounded-lg px-2 py-1 text-xs ${
-              activeTab === 'sticker'
-                ? 'bg-accent-soft text-ink shadow-[inset_0_1px_0_rgba(255,255,255,0.6)]'
-                : 'text-ink-secondary hover:text-ink'
+            aria-selected={activeTab === 'emoji'}
+            onClick={() => setTab('emoji')}
+            className={`interactive rounded-[9px] px-2.5 py-1 text-xs font-semibold ${
+              activeTab === 'emoji'
+                ? 'bg-[var(--surface-raised)] text-accent-deep shadow-[var(--nm-out-xs)]'
+                : 'text-ink-tertiary hover:text-ink-secondary'
             }`}
           >
-            表情包
+            Emoji
           </button>
-        )}
+          {!hideStickers && (
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === 'sticker'}
+              onClick={() => setTab('sticker')}
+              className={`interactive rounded-[9px] px-2.5 py-1 text-xs font-semibold ${
+                activeTab === 'sticker'
+                  ? 'bg-[var(--surface-raised)] text-accent-deep shadow-[var(--nm-out-xs)]'
+                  : 'text-ink-tertiary hover:text-ink-secondary'
+              }`}
+            >
+              表情包
+            </button>
+          )}
+        </div>
         <button
           type="button"
           onClick={onClose}

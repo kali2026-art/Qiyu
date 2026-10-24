@@ -40,12 +40,12 @@ export default function ChatHeader({
     !personas.some((persona) => persona.id === currentPersonaId)
 
   return (
-    <header className="flex h-12 shrink-0 items-center gap-3 border-b border-line bg-gradient-to-b from-white/35 to-transparent px-4">
+    <header className="flex h-[58px] shrink-0 items-center gap-3 border-b border-line px-4">
       <button
         type="button"
         aria-label={collapsed ? '展开侧栏' : '收起侧栏'}
         onClick={onToggleSidebar}
-        className="interactive rounded-lg px-1.5 py-0.5 text-ink-secondary hover:bg-accent-soft hover:text-ink"
+        className="interactive grid h-8 w-8 shrink-0 place-items-center rounded-[11px] bg-[var(--surface)] text-ink-secondary shadow-[var(--nm-out-xs)] hover:text-accent-deep"
       >
         <span aria-hidden="true">{collapsed ? '»' : '«'}</span>
       </button>
@@ -76,7 +76,7 @@ export default function ChatHeader({
         aria-label="打开记忆"
         onClick={onOpenMemory}
         disabled={memoryDisabled}
-        className="glass-field interactive rounded-lg px-2 py-1 text-xs text-ink-secondary hover:text-ink disabled:opacity-40"
+        className="glass-field interactive rounded-[11px] px-2.5 py-1 text-xs text-ink-secondary hover:text-ink disabled:opacity-40"
       >
         记忆 {memoryCount}
       </button>
@@ -85,7 +85,7 @@ export default function ChatHeader({
         <button
           type="button"
           onClick={onOpenSettings}
-          className="glass-field interactive rounded-lg px-2 py-1 text-xs text-ink-secondary hover:text-ink"
+          className="glass-field interactive rounded-[11px] px-2.5 py-1 text-xs text-ink-secondary hover:text-ink"
         >
           添加模型
         </button>

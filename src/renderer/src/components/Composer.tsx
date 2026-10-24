@@ -96,34 +96,36 @@ export default function Composer({
         : '输入消息，Enter 发送，Shift+Enter 换行'
 
   return (
-    <div className="px-5 pb-5 pt-2">
-      <div className="relative mx-auto max-w-[760px]">
+    <div className="px-5 pb-[18px] pt-2">
+      <div className="relative mx-auto max-w-[752px]">
         {onModeChange && (
           <div role="group" aria-label="输入模式" className="mb-2 flex items-center gap-1.5">
-            <button
-              type="button"
-              aria-pressed={mode === 'chat'}
-              onClick={() => onModeChange('chat')}
-              className={`interactive rounded-full px-3 py-1 text-xs ${
-                mode === 'chat'
-                  ? 'bg-accent-soft text-ink shadow-[inset_0_1px_0_rgba(255,255,255,0.6)]'
-                  : 'text-ink-secondary hover:bg-accent-soft hover:text-ink'
-              }`}
-            >
-              对话
-            </button>
-            <button
-              type="button"
-              aria-pressed={mode === 'image'}
-              onClick={() => onModeChange('image')}
-              className={`interactive rounded-full px-3 py-1 text-xs ${
-                mode === 'image'
-                  ? 'bg-accent-soft text-ink shadow-[inset_0_1px_0_rgba(255,255,255,0.6)]'
-                  : 'text-ink-secondary hover:bg-accent-soft hover:text-ink'
-              }`}
-            >
-              生图
-            </button>
+            <div className="inline-flex items-center gap-[3px] rounded-[12px] bg-[var(--surface-deep)] p-[3px] shadow-[var(--nm-in)]">
+              <button
+                type="button"
+                aria-pressed={mode === 'chat'}
+                onClick={() => onModeChange('chat')}
+                className={`interactive rounded-[9px] px-3.5 py-1 text-[11.5px] font-semibold ${
+                  mode === 'chat'
+                    ? 'bg-[var(--surface-raised)] text-accent-deep shadow-[var(--nm-out-xs)]'
+                    : 'text-ink-tertiary hover:text-ink-secondary'
+                }`}
+              >
+                对话
+              </button>
+              <button
+                type="button"
+                aria-pressed={mode === 'image'}
+                onClick={() => onModeChange('image')}
+                className={`interactive rounded-[9px] px-3.5 py-1 text-[11.5px] font-semibold ${
+                  mode === 'image'
+                    ? 'bg-[var(--surface-raised)] text-accent-deep shadow-[var(--nm-out-xs)]'
+                    : 'text-ink-tertiary hover:text-ink-secondary'
+                }`}
+              >
+                生图
+              </button>
+            </div>
             {mode === 'image' && (
               <button
                 type="button"
@@ -150,7 +152,7 @@ export default function Composer({
         )}
 
         <div
-          className={`glass-strong relative flex items-end gap-2 rounded-[20px] px-3.5 py-2.5 transition-shadow duration-300 ${
+          className={`glass-sunken-lg relative flex items-end gap-2 rounded-[24px] px-3 py-2.5 transition-shadow duration-300 ${
             streaming ? 'composer-live' : ''
           }`}
         >
@@ -160,7 +162,7 @@ export default function Composer({
             aria-label="表情与表情包"
             aria-expanded={pickerOpen}
             onClick={() => setPickerOpen((open) => !open)}
-            className="interactive shrink-0 self-end rounded-lg px-1 pb-1 text-lg leading-6 text-ink-secondary hover:bg-accent-soft hover:text-ink"
+            className="interactive grid h-[34px] w-[34px] shrink-0 self-end place-items-center rounded-[11px] bg-[var(--surface-raised)] text-lg leading-none text-ink-secondary shadow-[var(--nm-out-xs)] hover:text-accent-deep"
           >
             <span aria-hidden="true">☺</span>
           </button>
@@ -193,7 +195,7 @@ export default function Composer({
               disabled={disabled || busy || !value.trim()}
               title={busy ? '请先停止当前生成' : undefined}
               aria-label="发送"
-              className="interactive shrink-0 rounded-xl bg-accent px-3.5 py-1.5 text-xs text-white shadow-[0_10px_22px_-12px_rgba(164,85,58,0.85)] hover:brightness-105 disabled:cursor-not-allowed disabled:opacity-40 disabled:shadow-none"
+              className="interactive shrink-0 rounded-xl bg-[linear-gradient(142deg,#d1845b,#a8573a)] px-3.5 py-1.5 text-xs text-[#fff8f3] shadow-[5px_5px_13px_rgba(168,110,80,0.45),-3px_-3px_10px_rgba(255,255,255,0.72),inset_0_1px_0_rgba(255,255,255,0.25)] hover:brightness-105 disabled:cursor-not-allowed disabled:opacity-40 disabled:shadow-none"
             >
               发送
             </button>

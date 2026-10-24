@@ -168,7 +168,7 @@ export default function MemoryDrawer({
 
   return (
     <div
-      className="fixed inset-0 z-40 flex animate-fade-in justify-end bg-black/25 backdrop-blur-sm"
+      className="fixed inset-0 z-40 flex animate-fade-in justify-end bg-[rgba(74,58,44,0.20)] backdrop-blur-[3px]"
       onMouseDown={(event) => {
         if (event.target === event.currentTarget) onClose()
       }}
@@ -177,9 +177,9 @@ export default function MemoryDrawer({
         role="dialog"
         aria-modal="true"
         aria-label="本会话当前人格的记忆"
-        className="glass-strong animate-slide-in-right flex h-full w-[360px] flex-col rounded-l-[24px]"
+        className="glass-strong animate-slide-in-right flex h-full w-[360px] flex-col rounded-l-[26px]"
       >
-        <header className="flex h-12 shrink-0 items-center justify-between border-b border-line bg-gradient-to-b from-white/30 to-transparent px-4">
+        <header className="flex h-12 shrink-0 items-center justify-between border-b border-line px-4">
           <h2 className="serif truncate text-sm">
             记忆 · {personaName ?? '不使用人格'}
           </h2>
@@ -369,13 +369,13 @@ export default function MemoryDrawer({
                   setAddError(null)
                 }}
                 placeholder="添加一条记忆"
-                className="glass-field min-w-0 flex-1 rounded-lg px-2 py-1 text-xs outline-none"
+                className="glass-sunken min-w-0 flex-1 rounded-lg px-2 py-1 text-xs outline-none"
               />
               <button
                 type="button"
                 onClick={() => void submitAdd()}
                 disabled={Boolean(draftError)}
-                className="interactive rounded-lg bg-accent px-2.5 py-1 text-xs text-white shadow-[0_8px_18px_-10px_rgba(164,85,58,0.8)] disabled:opacity-40 disabled:shadow-none"
+                className="interactive rounded-lg bg-[linear-gradient(142deg,#d1845b,#a8573a)] px-2.5 py-1 text-xs text-[#fff8f3] shadow-[4px_4px_11px_rgba(168,110,80,0.42),-3px_-3px_9px_rgba(255,255,255,0.7)] disabled:opacity-40 disabled:shadow-none"
               >
                 添加
               </button>

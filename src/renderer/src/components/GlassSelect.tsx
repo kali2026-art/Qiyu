@@ -201,7 +201,7 @@ export default function GlassSelect({
         createPortal(
           <div
             ref={menuRef}
-            className="glass-strong animate-pop-in fixed z-[60] overflow-y-auto rounded-xl p-1 text-xs shadow-[0_28px_60px_-28px_rgba(70,50,32,0.5)]"
+            className="glass-strong animate-pop-in fixed z-[60] overflow-y-auto rounded-[16px] p-1 text-xs"
             style={{ top: rect.top, left: rect.left, width: rect.width, maxHeight: 292 }}
           >
             <ul role="listbox" id={listId} aria-label={ariaLabel}>
@@ -238,7 +238,7 @@ export default function GlassSelect({
                         : selected
                           ? 'bg-accent-soft text-ink'
                           : isActive
-                            ? 'bg-[rgba(255,255,255,0.62)] text-ink'
+                            ? 'bg-[rgba(192,112,76,0.08)] text-ink'
                             : 'text-ink-secondary'
                     }`}
                   >

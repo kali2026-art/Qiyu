@@ -57,8 +57,8 @@ export default function Sidebar({
   return (
     <aside
       aria-label="会话列表"
-      className="glass glass-sheen relative z-10 flex shrink-0 flex-col overflow-hidden rounded-[24px] transition-[width] duration-150"
-      style={{ width: collapsed ? 64 : 264 }}
+      className="glass glass-sheen relative z-10 flex shrink-0 flex-col overflow-hidden rounded-[26px] transition-[width] duration-150"
+      style={{ width: collapsed ? 64 : 266 }}
     >
       <div className="flex h-12 items-center px-3">
         <button
@@ -66,7 +66,7 @@ export default function Sidebar({
           aria-label="新建对话"
           title="新建对话"
           onClick={onCreate}
-          className="glass-field interactive flex h-9 w-full items-center justify-center gap-2 rounded-xl text-sm text-ink-secondary hover:text-ink"
+          className="glass-field interactive flex h-9 w-full items-center justify-center gap-2 rounded-2xl text-sm font-semibold text-accent-deep"
         >
           <span aria-hidden="true">＋</span>
           {!collapsed && <span>新建对话</span>}
@@ -90,7 +90,7 @@ export default function Sidebar({
                       if (event.key === 'Enter') commitRename(conversation.id)
                       if (event.key === 'Escape') setEditingId(null)
                     }}
-                    className="glass-field w-full rounded-lg px-2 py-1.5 text-sm outline-none focus:border-accent"
+                    className="glass-sunken w-full rounded-lg px-2 py-1.5 text-sm outline-none"
                   />
                 ) : (
                   <div className="flex items-center">
@@ -99,15 +99,15 @@ export default function Sidebar({
                       onClick={() => onSelect(conversation.id)}
                       aria-current={selected ? 'page' : undefined}
                       title={conversation.title}
-                      className={`flex min-w-0 flex-1 items-center gap-2 rounded-xl px-2 py-1.5 text-left text-sm transition-colors duration-150 ${
+                      className={`relative flex min-w-0 flex-1 items-center gap-2 rounded-xl px-2 py-1.5 text-left text-sm transition-colors duration-150 ${
                         selected
-                          ? 'bg-accent-soft text-ink shadow-[inset_0_1px_0_rgba(255,255,255,0.62)]'
+                          ? 'bg-[var(--surface-raised)] text-ink shadow-[var(--nm-out-xs)] before:absolute before:left-0 before:top-1/2 before:h-4 before:w-[3px] before:-translate-y-1/2 before:rounded before:bg-accent before:opacity-85'
                           : 'text-ink-secondary hover:bg-accent-soft hover:text-ink'
                       } ${collapsed ? 'justify-center' : ''}`}
                     >
                       <span
                         aria-hidden="true"
-                        className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-white/55 text-xs text-ink-secondary ring-1 ring-white/60"
+                        className="flex h-6 w-6 shrink-0 items-center justify-center rounded-[9px] bg-[linear-gradient(140deg,#f8ddc8,#ecc3a7)] text-xs font-bold text-[#8a4a2e] shadow-[var(--nm-out-xs)]"
                       >
                         {Array.from(conversation.title)[0] ?? '新'}
                       </span>

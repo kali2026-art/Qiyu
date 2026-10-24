@@ -44,7 +44,7 @@ export default function StickerPanel({
                 onClick={() => onSend(sticker)}
                 aria-label={`发送表情包 ${sticker.name}`}
                 title={sticker.name}
-                className="flex flex-col items-center gap-1 rounded-xl border border-transparent p-1 transition-colors hover:border-white/70 hover:bg-accent-soft"
+                className="flex flex-col items-center gap-1 rounded-xl border border-transparent p-1 transition-colors hover:border-line hover:bg-accent-soft"
               >
                 <img
                   src={stickerUrl(sticker)}

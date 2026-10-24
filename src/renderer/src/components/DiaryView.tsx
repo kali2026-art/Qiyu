@@ -155,7 +155,7 @@ export default function DiaryView({
 
   return (
     <div className="flex min-w-0 flex-1 flex-col">
-      <header className="flex h-12 shrink-0 items-center gap-3 border-b border-line bg-gradient-to-b from-white/30 to-transparent px-4">
+      <header className="flex h-12 shrink-0 items-center gap-3 border-b border-line px-4">
         <h2 className="serif shrink-0 text-sm">日记</h2>
         <GlassSelect
           ariaLabel="选择日记所属人格"
@@ -224,7 +224,7 @@ export default function DiaryView({
                         aria-current={active ? 'page' : undefined}
                         className={`interactive flex w-full items-center gap-2 rounded-xl px-2 py-1.5 text-left ${
                           active
-                            ? 'bg-accent-soft text-ink shadow-[inset_0_1px_0_rgba(255,255,255,0.6)]'
+                            ? 'bg-[var(--surface-raised)] text-ink shadow-[var(--nm-out-xs)]'
                             : 'text-ink-secondary hover:bg-accent-soft hover:text-ink'
                         }`}
                       >
@@ -271,7 +271,7 @@ export default function DiaryView({
                 value={title}
                 maxLength={DIARY_LIMITS.title}
                 onChange={(event) => setTitle(event.target.value)}
-                className="glass-field w-full rounded-xl px-3 py-2 text-base outline-none focus:border-accent"
+                className="glass-sunken w-full rounded-xl px-3 py-2 text-base outline-none"
               />
               <input
                 aria-label="日记心情"
@@ -279,7 +279,7 @@ export default function DiaryView({
                 maxLength={DIARY_LIMITS.mood}
                 onChange={(event) => setMood(event.target.value)}
                 placeholder="心情（可选）"
-                className="glass-field mt-2 w-full rounded-xl px-3 py-1.5 text-xs outline-none focus:border-accent"
+                className="glass-sunken mt-2 w-full rounded-xl px-3 py-1.5 text-xs outline-none"
               />
               <textarea
                 aria-label="日记正文"
@@ -287,7 +287,7 @@ export default function DiaryView({
                 maxLength={DIARY_LIMITS.content}
                 onChange={(event) => setContent(event.target.value)}
                 rows={16}
-                className="glass-field mt-2 w-full flex-1 resize-none rounded-xl px-3 py-2 text-sm leading-7 outline-none focus:border-accent"
+                className="glass-sunken mt-2 w-full flex-1 resize-none rounded-xl px-3 py-2 text-sm leading-7 outline-none"
               />
               <div className="mt-3 flex items-center gap-3 text-xs">
                 <span className="text-ink-tertiary">
@@ -298,7 +298,7 @@ export default function DiaryView({
                     type="button"
                     onClick={() => void save()}
                     disabled={busy}
-                    className="interactive rounded-full bg-accent px-3 py-1 text-xs text-white shadow-[0_10px_22px_-12px_rgba(164,85,58,0.85)] disabled:opacity-40 disabled:shadow-none"
+                    className="interactive rounded-full bg-[linear-gradient(142deg,#d1845b,#a8573a)] px-3 py-1 text-xs text-[#fff8f3] shadow-[5px_5px_13px_rgba(168,110,80,0.45),-3px_-3px_10px_rgba(255,255,255,0.72),inset_0_1px_0_rgba(255,255,255,0.25)] disabled:opacity-40 disabled:shadow-none"
                   >
                     保存
                   </button>

@@ -64,7 +64,7 @@ export default function App(): JSX.Element {
           onOpenSettings={store.openSettings}
         />
 
-        <div className="glass glass-sheen relative z-10 flex min-w-0 flex-1 flex-col overflow-hidden rounded-[24px]">
+        <div className="glass glass-sheen relative z-10 flex min-w-0 flex-1 flex-col overflow-hidden rounded-[30px]">
           {store.diaryOpen ? (
             <DiaryView
               personas={personas}

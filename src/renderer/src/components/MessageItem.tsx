@@ -214,7 +214,7 @@ export default function MessageItem({
             role="status"
             aria-label="图片生成中"
             style={{ aspectRatio }}
-            className="glass-soft flex w-full max-w-[512px] animate-pulse flex-col justify-end rounded-2xl p-3"
+            className="glass-sunken-lg flex w-full max-w-[512px] animate-pulse flex-col justify-end rounded-[22px] bg-[var(--surface-deep)] p-3"
           >
             <span className="text-xs text-ink-secondary">
               生成中…{percent > 0 ? ` ${percent}%` : ''}
@@ -267,7 +267,7 @@ export default function MessageItem({
             <img
               src={imageUrl(conversationId, image)}
               alt={image.prompt || '生成的图片'}
-              className="max-h-[512px] max-w-[512px] rounded-2xl ring-1 ring-white/50"
+              className="max-h-[512px] max-w-[512px] rounded-[22px] shadow-[var(--nm-out-sm)]"
             />
           </button>
 
@@ -377,7 +377,7 @@ export default function MessageItem({
           <img
             src={imageUrl(conversationId, image)}
             alt={image.prompt || '生成的图片'}
-            className="max-h-[512px] max-w-[512px] rounded-2xl ring-1 ring-white/50"
+            className="max-h-[512px] max-w-[512px] rounded-[22px] shadow-[var(--nm-out-sm)]"
           />
         </button>
       ))}

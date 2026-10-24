@@ -149,7 +149,7 @@ export default function StickersTab({
     return (
       <li
         key={sticker.id}
-        className="glass-soft group rounded-xl p-2 transition-colors hover:border-[var(--glass-edge-light)]"
+        className="glass-soft group rounded-xl p-2 transition-colors hover:border-[rgba(192,112,76,0.32)]"
       >
         <img
           src={stickerUrl(sticker)}

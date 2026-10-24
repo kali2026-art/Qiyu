@@ -125,9 +125,9 @@ export default function SettingsDialog({
       aria-modal="true"
       aria-label="设置"
       onKeyDown={handleKeyDown}
-      className="fixed inset-0 z-20 flex animate-fade-in items-center justify-center bg-black/25 backdrop-blur-md"
+      className="fixed inset-0 z-20 flex animate-fade-in items-center justify-center bg-[rgba(74,58,44,0.20)] backdrop-blur-[3px]"
     >
-      <div className="glass-strong animate-pop-in flex h-[560px] w-[860px] flex-col rounded-[24px]">
+      <div className="glass-strong animate-pop-in flex h-[560px] w-[860px] flex-col rounded-[26px]">
         <header className="flex items-center justify-between border-b border-line px-5 py-3">
           <h2 className="serif text-lg">设置</h2>
           <button
@@ -143,7 +143,7 @@ export default function SettingsDialog({
         <div
           role="tablist"
           aria-label="设置分类"
-          className="flex gap-1 border-b border-line px-5 pt-2"
+          className="flex shrink-0 gap-[5px] px-4 pt-3"
         >
           {TABS.map((tab) => (
             <button
@@ -152,10 +152,10 @@ export default function SettingsDialog({
               type="button"
               aria-selected={activeTab === tab.id}
               onClick={() => setActiveTab(tab.id)}
-              className={`interactive rounded-t-lg px-3 py-1.5 text-sm ${
+              className={`interactive rounded-[11px] px-3.5 py-2 text-xs font-semibold ${
                 activeTab === tab.id
-                  ? 'border-b-2 border-accent text-ink'
-                  : 'text-ink-secondary hover:bg-accent-soft hover:text-ink'
+                  ? 'bg-[var(--surface-raised)] text-accent-deep shadow-[var(--nm-out-xs)]'
+                  : 'text-ink-tertiary hover:text-ink-secondary'
               }`}
             >
               {tab.label}
