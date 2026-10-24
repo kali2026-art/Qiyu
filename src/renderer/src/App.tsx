@@ -15,6 +15,7 @@ export default function App(): JSX.Element {
   const store = useChatStore()
 
   useEffect(() => {
+    if (!window.api) return
     void store.init()
   }, [store.init])
 
@@ -35,6 +36,15 @@ export default function App(): JSX.Element {
     store.imageMode === 'image'
       ? Boolean(store.activeImageProfile)
       : Boolean(store.activeProfile)
+
+  if (!window.api) {
+    return (
+      <div className="flex h-screen items-center justify-center p-8 text-center text-sm text-ink-secondary">
+        当前页面没有连接到桌面进程，无法读写配置。请通过 npm run dev 或安装后的 AI Chat
+        桌面应用打开，而不要用浏览器直接访问页面。
+      </div>
+    )
+  }
 
   return (
     <div className="relative flex h-screen flex-col overflow-hidden text-ink">

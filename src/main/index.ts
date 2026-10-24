@@ -206,7 +206,16 @@ function createWindow(): void {
     }
   })
 
-  mainWindow.on('ready-to-show', () => mainWindow?.show())
+  mainWindow.on('ready-to-show', () => {
+    mainWindow?.show()
+    // 从集成终端（VS Code / Trae）等带隐藏启动信息的进程启动时，
+    // 系统会忽略首次 ShowWindow，这里补一次，避免窗口一直不出现
+    setTimeout(() => {
+      if (!mainWindow) return
+      mainWindow.show()
+      mainWindow.focus()
+    }, 150)
+  })
   mainWindow.on('closed', () => {
     mainWindow = null
   })
