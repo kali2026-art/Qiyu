@@ -106,7 +106,6 @@ export default function StickersTab({
     setModel(captionConfig.model)
   }, [captionConfig.enabled, captionConfig.baseUrl, captionConfig.model])
 
-  const builtin = stickers.filter((sticker) => sticker.source === 'builtin')
   const user = stickers.filter((sticker) => sticker.source === 'user')
   const selected = stickers.find((sticker) => sticker.id === selectedId) ?? null
   const selectedEmotionKey = (selected?.emotion ?? []).join('、')
@@ -464,18 +463,6 @@ export default function StickersTab({
             ))}
           </div>
         )}
-
-        <section aria-labelledby="builtin-sticker-heading" className="mt-5">
-          <h4
-            id="builtin-sticker-heading"
-            className="text-xs font-medium text-ink-secondary"
-          >
-            内置表情
-          </h4>
-          <ul className="mt-2 grid grid-cols-5 gap-2">
-            {builtin.map(renderSticker)}
-          </ul>
-        </section>
 
         <section aria-labelledby="user-sticker-heading" className="mt-5">
           <h4

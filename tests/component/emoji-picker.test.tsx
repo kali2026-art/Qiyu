@@ -6,7 +6,7 @@ import { RECENT_EMOJI_KEY } from '@renderer/lib/emoji'
 import type { Sticker } from '@shared/types'
 
 const stickers: Sticker[] = [
-  { id: 'b1', name: '微笑', source: 'builtin', file: 'smile.png' },
+  { id: 'u0', name: '微笑', source: 'user', file: 'smile.png' },
   { id: 'u1', name: '猫猫', source: 'user', file: 'cat.png' }
 ]
 
@@ -81,12 +81,12 @@ describe('EmojiPicker', () => {
     expect(onSendSticker).toHaveBeenCalledWith(stickers[0])
   })
 
-  it('表情包按内置与我的分组', () => {
+  it('表情包只展示我的分组', () => {
     setup()
 
     fireEvent.click(screen.getByRole('tab', { name: '表情包' }))
 
-    expect(screen.getByRole('region', { name: '内置表情包' })).not.toBeNull()
+    expect(screen.queryByRole('region', { name: '内置表情包' })).toBeNull()
     expect(screen.getByRole('region', { name: '我的表情包' })).not.toBeNull()
   })
 

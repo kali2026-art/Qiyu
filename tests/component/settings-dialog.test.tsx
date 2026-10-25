@@ -65,7 +65,7 @@ const personas: Persona[] = [
 ]
 
 const stickers: Sticker[] = [
-  { id: 'builtin:smile', name: '微笑', source: 'builtin', file: 'smile.png' }
+  { id: 'user-1', name: '微笑', source: 'user', file: 'smile.png' }
 ]
 
 const captionConfig: StickerCaptionConfigView = {
@@ -408,13 +408,13 @@ describe('SettingsDialog', () => {
     confirm.mockRestore()
   })
 
-  it('表情包标签展示内置表情', async () => {
+  it('表情包标签展示我的表情', async () => {
     const user = userEvent.setup()
     setup()
 
     await user.click(screen.getByRole('tab', { name: '表情包' }))
 
-    expect(screen.getByText('内置表情')).not.toBeNull()
+    expect(screen.getByText('我的表情')).not.toBeNull()
     expect(screen.getByAltText('微笑')).not.toBeNull()
   })
 })

@@ -5,9 +5,7 @@ import { describe, expect, it, vi } from 'vitest'
 import Composer from '@renderer/components/Composer'
 import type { Sticker } from '@shared/types'
 
-const stickers: Sticker[] = [
-  { id: 'b1', name: '微笑', source: 'builtin', file: 'smile.png' }
-]
+const stickers: Sticker[] = [{ id: 'u1', name: '微笑', source: 'user', file: 'smile.png' }]
 
 function setup(overrides: Partial<ComponentProps<typeof Composer>> = {}): {
   onSend: ReturnType<typeof vi.fn>

@@ -1,11 +1,10 @@
 import { existsSync } from 'node:fs'
-import { copyFile, mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises'
+import { copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { Sticker, StickerCaption } from '../../src/shared/types'
 import { STICKER_IMPORT_MAX_BYTES } from '../../src/shared/types'
-import { BUILTIN_STICKERS } from '../../src/main/stickers/builtin'
 import { StickerService } from '../../src/main/stickers/service'
 
 const PNG_BYTES = Buffer.from(
@@ -50,7 +49,6 @@ class MemoryConfig {
 
 let root: string
 let userDir: string
-let builtinDir: string
 let sourceDir: string
 let config: MemoryConfig
 let service: StickerService
@@ -58,13 +56,11 @@ let service: StickerService
 beforeEach(async () => {
   root = await mkdtemp(join(tmpdir(), 'ai-chat-stickers-'))
   userDir = join(root, 'stickers')
-  builtinDir = join(root, 'builtin')
   sourceDir = join(root, 'source')
   await mkdir(userDir, { recursive: true })
-  await mkdir(builtinDir, { recursive: true })
   await mkdir(sourceDir, { recursive: true })
   config = new MemoryConfig()
-  service = new StickerService(userDir, builtinDir, config)
+  service = new StickerService(userDir, config)
 })
 
 afterEach(async () => {
@@ -84,10 +80,8 @@ async function importOne(name: string): Promise<Sticker> {
 }
 
 describe('StickerService', () => {
-  it('列出全部内置表情包', () => {
-    const stickers = service.list()
-    expect(stickers).toHaveLength(BUILTIN_STICKERS.length)
-    expect(stickers.every((sticker) => sticker.source === 'builtin')).toBe(true)
+  it('初始没有任何表情包', () => {
+    expect(service.list()).toEqual([])
   })
 
   it('导入图片并复制到用户目录', async () => {
@@ -104,7 +98,7 @@ describe('StickerService', () => {
     expect(config.getStickers()).toEqual([sticker])
   })
 
-  it('同名或与内置重名时自动追加序号', async () => {
+  it('同名时自动追加序号', async () => {
     const first = join(sourceDir, 'one')
     const second = join(sourceDir, 'two')
     await mkdir(first)
@@ -122,7 +116,7 @@ describe('StickerService', () => {
     expect(result.imported.map((sticker) => sticker.name)).toEqual([
       '开心',
       '开心2',
-      '微笑2'
+      '微笑'
     ])
   })
 
@@ -182,11 +176,10 @@ describe('StickerService', () => {
     await expect(service.rename(sticker.id, 'a\nb')).rejects.toThrow('不能包含')
   })
 
-  it('重命名时不能与内置或其他表情重名', async () => {
+  it('重命名时不能与其他表情重名', async () => {
     const first = await importOne('开心.png')
     const second = await importOne('快乐.png')
 
-    await expect(service.rename(second.id, '微笑')).rejects.toThrow('已存在')
     await expect(service.rename(second.id, '开心')).rejects.toThrow('已存在')
     await expect(service.rename(first.id, '开心')).resolves.toMatchObject({
       name: '开心'
@@ -203,9 +196,9 @@ describe('StickerService', () => {
     expect(service.resolve(sticker.id)).toBeNull()
   })
 
-  it('拒绝删除内置表情包', async () => {
-    await expect(service.delete('builtin:smile')).rejects.toThrow('内置')
-    expect(service.list()).toHaveLength(BUILTIN_STICKERS.length)
+  it('删除不存在的表情包时报错', async () => {
+    await expect(service.delete('missing')).rejects.toThrow('不存在')
+    expect(service.list()).toEqual([])
   })
 
   it('保存语义卡后列表与解析结果都带出描述', async () => {
@@ -232,19 +225,6 @@ describe('StickerService', () => {
     ).toEqual(['开心', '赞同'])
   })
 
-  it('内置表情包也可以保存语义卡', async () => {
-    const builtin = BUILTIN_STICKERS[0]
-
-    await service.saveCaption(builtin.id, {
-      description: '微笑',
-      emotion: ['友好'],
-      scene: '打招呼时'
-    })
-
-    expect(service.hasCaption(builtin.id)).toBe(true)
-    expect(service.list()[0].description).toBe('微笑')
-  })
-
   it('给不存在的表情包保存语义卡时报错', async () => {
     await expect(
       service.saveCaption('missing', {
@@ -269,18 +249,8 @@ describe('StickerService', () => {
     expect(service.hasCaption(sticker.id)).toBe(false)
   })
 
-  it('resolveFile 返回内置与用户文件的绝对路径', async () => {
-    const builtin = BUILTIN_STICKERS[0]
-    expect(service.resolveFile(builtin)).toBe(join(builtinDir, builtin.file))
-
+  it('resolveFile 返回用户文件的绝对路径', async () => {
     const sticker = await importOne('开心.png')
     expect(service.resolveFile(sticker)).toBe(join(userDir, sticker.file))
-  })
-
-  it('内置素材文件随仓库提供且大小合理', async () => {
-    for (const sticker of BUILTIN_STICKERS) {
-      const info = await stat(join('resources', 'stickers', 'builtin', sticker.file))
-      expect(info.size).toBeGreaterThan(100)
-    }
   })
 })

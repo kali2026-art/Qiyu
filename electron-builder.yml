@@ -6,9 +6,6 @@ directories:
 files:
   - out/**
   - package.json
-extraResources:
-  - from: resources
-    to: resources
 asar: true
 win:
   target:

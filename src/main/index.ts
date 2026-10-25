@@ -9,7 +9,6 @@ import {
   shell,
   safeStorage
 } from 'electron'
-import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { ChatService } from './chat/service'
@@ -76,18 +75,6 @@ async function bootstrap(): Promise<void> {
   const imagesDir = join(dataDir, 'images')
   const stickersDir = join(dataDir, 'stickers')
   const wallpapersDir = join(dataDir, 'wallpapers')
-  // 内置表情目录：dev / 打包两种布局不同，按顺序取第一个真实存在的
-  const builtinStickerCandidates = [
-    // dev：out/main → 项目根目录
-    join(__dirname, '../../resources/stickers/builtin'),
-    join(app.getAppPath(), 'resources', 'stickers', 'builtin'),
-    // 打包：extraResources 把 resources 复制到 process.resourcesPath/resources
-    join(process.resourcesPath, 'resources', 'stickers', 'builtin'),
-    join(process.resourcesPath, 'stickers', 'builtin')
-  ]
-  const builtinStickersDir =
-    builtinStickerCandidates.find((dir) => existsSync(dir)) ??
-    builtinStickerCandidates[0]
 
   await ensureDir(dataDir)
   await ensureDir(stickersDir)
@@ -149,7 +136,6 @@ async function bootstrap(): Promise<void> {
     const filePath = resolveMediaPath(request.url, {
       images: imagesDir,
       stickers: stickersDir,
-      builtinStickers: builtinStickersDir,
       wallpapers: wallpapersDir
     })
     if (!filePath) return new Response('Not found', { status: 404 })
@@ -189,11 +175,7 @@ async function bootstrap(): Promise<void> {
     })
   }
 
-  const stickerService = new StickerService(
-    stickersDir,
-    builtinStickersDir,
-    configStore
-  )
+  const stickerService = new StickerService(stickersDir, configStore)
 
   const emit = (channel: string, payload: unknown): void => {
     mainWindow?.webContents.send(channel, payload)

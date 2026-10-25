@@ -7,7 +7,7 @@ import Composer from '@renderer/components/Composer'
 import MessageItem from '@renderer/components/MessageItem'
 import { useChatStore } from '@renderer/stores/chatStore'
 
-const stickers: Sticker[] = [{ id: 'b1', name: '微笑', source: 'builtin', file: 'smile.png' }]
+const stickers: Sticker[] = [{ id: 'u1', name: '微笑', source: 'user', file: 'smile.png' }]
 
 const imageProfile = {
   id: 'i1',

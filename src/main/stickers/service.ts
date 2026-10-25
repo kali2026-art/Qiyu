@@ -12,7 +12,6 @@ import {
   STICKER_NAME_MAX
 } from '../../shared/types'
 import { KeyedQueue, ensureDir } from '../storage/fs'
-import { BUILTIN_STICKERS } from './builtin'
 
 const ALLOWED_EXTENSIONS = new Set(['.png', '.jpg', '.jpeg', '.gif', '.webp'])
 const INVALID_NAME = /[[\]\r\n]/
@@ -41,13 +40,12 @@ export class StickerService {
 
   constructor(
     private readonly userDir: string,
-    private readonly builtinDir: string,
     private readonly config: StickerConfig
   ) {}
 
   list(): Sticker[] {
     const captions = this.config.getStickerCaptions()
-    return [...BUILTIN_STICKERS, ...this.config.getStickers()].map((sticker) => {
+    return this.config.getStickers().map((sticker) => {
       const caption = captions[sticker.id]
       return caption ? withCaption(sticker, caption) : { ...sticker }
     })
@@ -58,9 +56,7 @@ export class StickerService {
   }
 
   resolveFile(sticker: Sticker): string {
-    return sticker.source === 'builtin'
-      ? join(this.builtinDir, sticker.file)
-      : join(this.userDir, sticker.file)
+    return join(this.userDir, sticker.file)
   }
 
   hasCaption(id: string): boolean {
@@ -162,9 +158,6 @@ export class StickerService {
   }
 
   private requireUserSticker(id: string): Sticker {
-    if (BUILTIN_STICKERS.some((sticker) => sticker.id === id)) {
-      throw new Error('内置表情包不能修改或删除')
-    }
     const sticker = this.config.getStickers().find((item) => item.id === id)
     if (!sticker) throw new Error('表情包不存在')
     return sticker

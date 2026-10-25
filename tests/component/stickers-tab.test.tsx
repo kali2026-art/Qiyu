@@ -10,8 +10,6 @@ import type {
 } from '@shared/types'
 
 const stickers: Sticker[] = [
-  { id: 'builtin:smile', name: '微笑', source: 'builtin', file: 'smile.png' },
-  { id: 'builtin:laugh', name: '大笑', source: 'builtin', file: 'laugh.png' },
   { id: 'user-1', name: '开心', source: 'user', file: 'happy.png' }
 ]
 
@@ -31,11 +29,11 @@ function setup(overrides: Partial<React.ComponentProps<typeof StickersTab>> = {}
     captionConfig: CAPTION_CONFIG,
     captionProgress: null,
     onImport: vi.fn().mockResolvedValue(EMPTY),
-    onRename: vi.fn().mockResolvedValue({ ...stickers[2], name: '开心2' }),
+    onRename: vi.fn().mockResolvedValue({ ...stickers[0], name: '开心2' }),
     onDelete: vi.fn().mockResolvedValue(undefined),
-    onCaption: vi.fn().mockResolvedValue(stickers[2]),
+    onCaption: vi.fn().mockResolvedValue(stickers[0]),
     onCaptionAll: vi.fn().mockResolvedValue({ total: 0, done: 0, failed: 0, errors: [] }),
-    onUpdateCaption: vi.fn().mockResolvedValue(stickers[2]),
+    onUpdateCaption: vi.fn().mockResolvedValue(stickers[0]),
     onSaveCaptionConfig: vi.fn().mockResolvedValue(CAPTION_CONFIG),
     onTestCaption: vi.fn().mockResolvedValue({ ok: true, message: '连接成功' }),
     ...overrides
@@ -51,31 +49,18 @@ function renameFormSave(): HTMLElement {
 }
 
 describe('StickersTab', () => {
-  it('按内置与我的分组展示表情包', () => {
+  it('只展示我的表情', () => {
     setup()
 
-    expect(screen.getByText('内置表情')).not.toBeNull()
     expect(screen.getByText('我的表情')).not.toBeNull()
-    expect(screen.getAllByRole('img')).toHaveLength(3)
+    expect(screen.queryByText('内置表情')).toBeNull()
+    expect(screen.getAllByRole('img')).toHaveLength(1)
   })
 
-  it('用 media 协议加载内置与用户表情包', () => {
+  it('用 media 协议加载用户表情包', () => {
     setup()
 
-    expect(screen.getByAltText('微笑').getAttribute('src')).toBe(
-      'media://stickers/builtin/smile.png'
-    )
-    expect(screen.getByAltText('开心').getAttribute('src')).toBe(
-      'media://stickers/user/happy.png'
-    )
-  })
-
-  it('内置表情包不显示改名与删除', () => {
-    setup()
-
-    expect(screen.queryByLabelText('改名 微笑')).toBeNull()
-    expect(screen.queryByLabelText('删除 微笑')).toBeNull()
-    expect(screen.getByLabelText('改名 开心')).not.toBeNull()
+    expect(screen.getByAltText('开心').getAttribute('src')).toBe('media://stickers/user/happy.png')
   })
 
   it('导入成功后显示数量', async () => {
@@ -185,8 +170,8 @@ describe('StickersTab', () => {
     expect(screen.getByLabelText('删除 开心')).not.toBeNull()
   })
 
-  it('没有用户表情包时显示空态', () => {
-    setup({ stickers: stickers.filter((sticker) => sticker.source === 'builtin') })
+  it('没有表情包时显示空态', () => {
+    setup({ stickers: [] })
 
     expect(screen.getByText('还没有导入表情包')).not.toBeNull()
     expect(screen.queryByText('开心')).toBeNull()

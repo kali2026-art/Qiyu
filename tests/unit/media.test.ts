@@ -6,7 +6,6 @@ const dataDir = resolve('C:/data/ai-chat')
 const roots = {
   images: join(dataDir, 'images'),
   stickers: join(dataDir, 'stickers'),
-  builtinStickers: resolve('C:/app/resources/stickers/builtin'),
   wallpapers: join(dataDir, 'wallpapers')
 }
 
@@ -20,12 +19,6 @@ describe('resolveMediaPath', () => {
   it('解析用户表情包', () => {
     expect(resolveMediaPath('media://stickers/user/s1.png', roots)).toBe(
       join(roots.stickers, 's1.png')
-    )
-  })
-
-  it('解析内置表情包', () => {
-    expect(resolveMediaPath('media://stickers/builtin/smile.png', roots)).toBe(
-      join(roots.builtinStickers, 'smile.png')
     )
   })
 
@@ -55,14 +48,11 @@ describe('resolveMediaPath', () => {
 
   it('拒绝缺少分组或文件名的表情包路径', () => {
     expect(resolveMediaPath('media://stickers/', roots)).toBeNull()
-    expect(resolveMediaPath('media://stickers/builtin', roots)).toBeNull()
-    expect(resolveMediaPath('media://stickers/builtin/', roots)).toBeNull()
+    expect(resolveMediaPath('media://stickers/user', roots)).toBeNull()
+    expect(resolveMediaPath('media://stickers/user/', roots)).toBeNull()
   })
 
   it('拒绝表情包路径中的编码穿越', () => {
-    expect(
-      resolveMediaPath('media://stickers/builtin/%2e%2e/%2e%2e/config.json', roots)
-    ).toBeNull()
     expect(
       resolveMediaPath('media://stickers/user/%2e%2e/%2e%2e/config.json', roots)
     ).toBeNull()

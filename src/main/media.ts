@@ -3,7 +3,6 @@ import { resolve, sep } from 'node:path'
 export interface MediaRoots {
   images: string
   stickers: string
-  builtinStickers: string
   wallpapers: string
 }
 
@@ -58,13 +57,8 @@ export function resolveMediaPath(
     root = roots.wallpapers
   } else if (url.hostname === 'stickers') {
     const [scope, ...remaining] = segments
-    if (scope === 'builtin') {
-      root = roots.builtinStickers
-    } else if (scope === 'user') {
-      root = roots.stickers
-    } else {
-      return null
-    }
+    if (scope !== 'user') return null
+    root = roots.stickers
     parts = remaining
     if (parts.length === 0) return null
   } else {
