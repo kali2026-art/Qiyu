@@ -6,6 +6,9 @@ import type {
   ModelProfileView,
   Persona,
   PersonaInput,
+  QqConfig,
+  QqConfigInput,
+  QqStatus,
   Sticker,
   StickerImportResult,
   WallpaperAsset,
@@ -18,6 +21,7 @@ import AppearanceTab from './settings/AppearanceTab'
 import ImageTab from './settings/ImageTab'
 import ModelsTab from './settings/ModelsTab'
 import PersonasTab from './settings/PersonasTab'
+import QqTab from './settings/QqTab'
 import StickersTab from './settings/StickersTab'
 
 export interface SettingsDialogProps {
@@ -68,6 +72,10 @@ export interface SettingsDialogProps {
   onChangeWallpaperSettings: (patch: Partial<WallpaperSettings>) => void
   onResetWallpaperSettings: () => void
 
+  qqConfig: QqConfig
+  qqStatus: QqStatus
+  onSaveQqConfig: (input: QqConfigInput) => Promise<QqStatus>
+
   initialTab: SettingsTab
   onClose: () => void
 }
@@ -79,7 +87,8 @@ const TABS: { id: TabId; label: string }[] = [
   { id: 'image', label: '生图服务' },
   { id: 'personas', label: '预设人格' },
   { id: 'stickers', label: '表情包' },
-  { id: 'appearance', label: '外观壁纸' }
+  { id: 'appearance', label: '外观壁纸' },
+  { id: 'qq', label: 'QQ 接入' }
 ]
 
 export default function SettingsDialog({
@@ -117,6 +126,9 @@ export default function SettingsDialog({
   onSetDefaultWallpaper,
   onChangeWallpaperSettings,
   onResetWallpaperSettings,
+  qqConfig,
+  qqStatus,
+  onSaveQqConfig,
   initialTab,
   onClose
 }: SettingsDialogProps): JSX.Element {
@@ -257,6 +269,15 @@ export default function SettingsDialog({
             onSetDefault={onSetDefaultWallpaper}
             onChangeSettings={onChangeWallpaperSettings}
             onResetSettings={onResetWallpaperSettings}
+          />
+        )}
+
+        {activeTab === 'qq' && (
+          <QqTab
+            config={qqConfig}
+            status={qqStatus}
+            personas={personas}
+            onSave={onSaveQqConfig}
           />
         )}
       </div>

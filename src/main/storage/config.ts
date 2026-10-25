@@ -13,6 +13,8 @@ import type {
   ModelProfileView,
   Persona,
   PersonaInput,
+  QqConfig,
+  QqConfigInput,
   Sticker,
   WallpaperAsset,
   WallpaperConfig,
@@ -21,6 +23,7 @@ import type {
   WallpaperSettings
 } from '../../shared/types'
 import {
+  DEFAULT_QQ_CONFIG,
   DEFAULT_WALLPAPER_SETTINGS,
   WALLPAPER_BLUR_MAX,
   WALLPAPER_POSITIONS,
@@ -67,7 +70,8 @@ function defaultConfig(): AppConfig {
       defaultSelection: null,
       settings: { ...DEFAULT_WALLPAPER_SETTINGS },
       assets: []
-    }
+    },
+    qq: { ...DEFAULT_QQ_CONFIG }
   }
 }
 
@@ -133,6 +137,29 @@ function normalizeWallpaperConfig(raw: unknown): WallpaperConfig {
   }
 }
 
+function normalizeQqConfig(raw: unknown, personaIds: string[]): QqConfig {
+  const value = (raw && typeof raw === 'object' ? raw : {}) as Partial<QqConfig>
+  const apiBaseUrl =
+    typeof value.apiBaseUrl === 'string' && /^https?:\/\//i.test(value.apiBaseUrl.trim())
+      ? value.apiBaseUrl.trim().replace(/\/+$/, '')
+      : DEFAULT_QQ_CONFIG.apiBaseUrl
+  const port =
+    typeof value.listenPort === 'number' && Number.isFinite(value.listenPort)
+      ? Math.min(65535, Math.max(1, Math.floor(value.listenPort)))
+      : DEFAULT_QQ_CONFIG.listenPort
+  const personaId =
+    typeof value.personaId === 'string' && personaIds.includes(value.personaId)
+      ? value.personaId
+      : null
+  return {
+    enabled: value.enabled === true,
+    apiBaseUrl,
+    accessToken: typeof value.accessToken === 'string' ? value.accessToken.trim() : '',
+    listenPort: port,
+    personaId
+  }
+}
+
 function normalizeConfig(raw: unknown): AppConfig {
   const base = defaultConfig()
   if (!raw || typeof raw !== 'object') return base
@@ -148,6 +175,7 @@ function normalizeConfig(raw: unknown): AppConfig {
   const imageProfiles = Array.isArray(data.imageProfiles)
     ? (data.imageProfiles as ImageProfile[])
     : []
+  const personas = Array.isArray(data.personas) ? data.personas : []
   const activeProfileId = profiles.some(
     (profile) => profile.id === data.activeProfileId
   )
@@ -165,10 +193,14 @@ function normalizeConfig(raw: unknown): AppConfig {
     activeProfileId,
     imageProfiles,
     activeImageProfileId,
-    personas: Array.isArray(data.personas) ? data.personas : [],
+    personas,
     stickers: Array.isArray(data.stickers) ? data.stickers : [],
     sidebarCollapsed: data.sidebarCollapsed === true,
-    wallpaper: normalizeWallpaperConfig(data.wallpaper)
+    wallpaper: normalizeWallpaperConfig(data.wallpaper),
+    qq: normalizeQqConfig(
+      data.qq,
+      [...BUILTIN_PERSONAS, ...personas].map((persona) => persona.id)
+    )
   }
 }
 
@@ -459,6 +491,34 @@ export class ConfigStore {
     await this.persist()
   }
 
+  getQqConfig(): QqConfig {
+    return { ...this.config.qq }
+  }
+
+  async saveQqConfig(input: QqConfigInput): Promise<QqConfig> {
+    const apiBaseUrl = input.apiBaseUrl.trim().replace(/\/+$/, '')
+    if (!/^https?:\/\//i.test(apiBaseUrl)) {
+      throw new Error('请填写正确的 NapCat API 地址')
+    }
+    const port = Math.floor(input.listenPort)
+    if (!Number.isFinite(port) || port < 1 || port > 65535) {
+      throw new Error('监听端口需在 1-65535 之间')
+    }
+    if (input.personaId && !this.getPersona(input.personaId)) {
+      throw new Error('人格不存在')
+    }
+
+    this.config.qq = {
+      enabled: input.enabled,
+      apiBaseUrl,
+      accessToken: input.accessToken.trim(),
+      listenPort: port,
+      personaId: input.personaId || null
+    }
+    await this.persist()
+    return { ...this.config.qq }
+  }
+
   getAllPersonas(): Persona[] {
     return [...BUILTIN_PERSONAS, ...this.config.personas]
   }
@@ -508,6 +568,7 @@ export class ConfigStore {
     this.config.personas = this.config.personas.filter(
       (persona) => persona.id !== id
     )
+    if (this.config.qq.personaId === id) this.config.qq.personaId = null
     await this.persist()
   }
 

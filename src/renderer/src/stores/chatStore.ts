@@ -16,6 +16,8 @@ import type {
   ModelProfileView,
   Persona,
   PersonaInput,
+  QqConfigInput,
+  QqStatus,
   Sticker,
   StickerImportResult,
   WallpaperAsset,
@@ -39,6 +41,7 @@ export type SettingsTab =
   | 'personas'
   | 'stickers'
   | 'appearance'
+  | 'qq'
 
 export interface ImageProgressState {
   messageId: string
@@ -84,6 +87,7 @@ export interface ChatState {
   diaryLoading: boolean
   diaryError: string | null
   wallpaperUsage: Record<string, number>
+  qqStatus: QqStatus
   init: () => Promise<void>
   reloadConfig: () => Promise<void>
   reloadConversations: () => Promise<void>
@@ -141,6 +145,8 @@ export interface ChatState {
   setDefaultWallpaper: (selection: WallpaperSelection | null) => Promise<void>
   changeWallpaperSettings: (patch: Partial<WallpaperSettings>) => void
   resetWallpaperSettings: () => void
+  reloadQqStatus: () => Promise<void>
+  saveQqConfig: (input: QqConfigInput) => Promise<QqStatus>
   setDraft: (draft: string) => void
   openSettings: () => void
   openAppearanceSettings: () => void
@@ -226,6 +232,14 @@ export const useChatStore = create<ChatState>((set, get) => ({
   diaryLoading: false,
   diaryError: null,
   wallpaperUsage: {},
+  qqStatus: {
+    running: false,
+    port: null,
+    lastError: null,
+    lastMessageAt: null,
+    handled: 0,
+    failed: 0
+  },
 
   init: async () => {
     if (get().initialized) return
@@ -365,9 +379,16 @@ export const useChatStore = create<ChatState>((set, get) => ({
       }
     })
 
+    window.api.onQqStatus((status) => set({ qqStatus: status }))
+
+    window.api.onConversationsChanged(() => {
+      void get().reloadConversations()
+    })
+
     await get().reloadConfig()
     await get().reloadStickers()
     await get().reloadConversations()
+    void get().reloadQqStatus()
 
     const first = get().conversations[0]
     if (first) await get().selectConversation(first.id)
@@ -899,6 +920,17 @@ export const useChatStore = create<ChatState>((set, get) => ({
 
   resetWallpaperSettings: () => {
     get().changeWallpaperSettings(DEFAULT_WALLPAPER_SETTINGS)
+  },
+
+  reloadQqStatus: async () => {
+    set({ qqStatus: await window.api.getQqStatus() })
+  },
+
+  saveQqConfig: async (input) => {
+    const status = await window.api.saveQqConfig(input)
+    set({ qqStatus: status })
+    await get().reloadConfig()
+    return status
   },
 
   setDraft: (draft) => set({ draft }),

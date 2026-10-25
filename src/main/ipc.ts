@@ -1,11 +1,6 @@
 import { dialog, ipcMain, shell, type BrowserWindow } from 'electron'
-import { randomUUID } from 'node:crypto'
 import { resolve, sep } from 'node:path'
 import type {
-  ChatMessage,
-  ChatProfileSecret,
-  ChatRequestMessage,
-  Conversation,
   DiaryUpdateInput,
   ImageGenerateInput,
   ImageProfileInput,
@@ -17,14 +12,11 @@ import type {
   MemoryUpdateInput,
   ModelProfileInput,
   PersonaInput,
-  Sticker,
+  QqConfigInput,
   WallpaperSelection,
   WallpaperSettings
 } from '../shared/types'
-import { buildContextMessages } from './chat/context'
-import { buildStickerInstruction } from './chat/prompt'
-import { ChatService } from './chat/service'
-import { DEFAULT_CONVERSATION_TITLE, deriveTitle } from './chat/title'
+import type { TurnService } from './chat/turn'
 import type { DiaryService } from './diary/service'
 import { AppError, mapFetchError } from './errors'
 import {
@@ -33,16 +25,10 @@ import {
   testImageConnection
 } from './image/connect'
 import { ImageService } from './image/service'
-import {
-  pickActiveRecallItem,
-  renderActiveRecallBlock,
-  shouldAttemptActiveRecall
-} from './memory/active-recall'
-import { completedTurns } from './memory/extractor'
 import { createMemoryHandlers } from './memory/handlers'
-import { buildMemoryBlock } from './memory/inject'
 import type { MemoryStore } from './memory/store'
 import { BUILTIN_PERSONAS } from './personas/builtin'
+import type { QqService } from './qq/service'
 import type { ConfigStore } from './storage/config'
 import { normalizeWallpaperSelection } from './storage/config'
 import type { ConversationRepo } from './storage/conversations'
@@ -52,7 +38,8 @@ import type { WallpaperService } from './wallpaper/service'
 export interface IpcDeps {
   configStore: ConfigStore
   repo: ConversationRepo
-  chatService: ChatService
+  turnService: TurnService
+  qqService: QqService
   stickerService: StickerService
   wallpaperService: WallpaperService
   tintTitleBar: (selection: WallpaperSelection | null) => void
@@ -62,7 +49,6 @@ export interface IpcDeps {
   getWindow: () => BrowserWindow | null
   exportArchive: () => Promise<MemoryArchiveResult>
   rebuildIndex: () => Promise<MemoryRebuildResult>
-  onTurnComplete?: (conversationId: string, personaId: string | null) => void
 }
 
 interface ChatSendInput {
@@ -73,16 +59,12 @@ interface ChatSendInput {
   stickerId?: string
 }
 
-interface ActiveTask {
-  conversationId: string
-  controller: AbortController
-}
-
 export function registerIpc(deps: IpcDeps): void {
   const {
     configStore,
     repo,
-    chatService,
+    turnService,
+    qqService,
     stickerService,
     wallpaperService,
     tintTitleBar,
@@ -91,10 +73,8 @@ export function registerIpc(deps: IpcDeps): void {
     imagesRoot,
     getWindow,
     exportArchive,
-    rebuildIndex,
-    onTurnComplete
+    rebuildIndex
   } = deps
-  let activeTask: ActiveTask | null = null
 
   const send = (channel: string, payload: unknown): void => {
     getWindow()?.webContents.send(channel, payload)
@@ -105,85 +85,8 @@ export function registerIpc(deps: IpcDeps): void {
     repo,
     imagesRoot,
     emit: send,
-    isChatBusy: () => activeTask !== null
+    isChatBusy: () => turnService.isBusy()
   })
-
-  async function persistMessage(
-    conversationId: string,
-    messageId: string,
-    patch: Partial<ChatMessage>
-  ): Promise<void> {
-    try {
-      await repo.mutate(conversationId, (draft) => {
-        const message = draft.messages.find((item) => item.id === messageId)
-        if (message) Object.assign(message, patch)
-      })
-    } catch {
-      // 会话可能已被删除，落盘失败不影响事件收尾
-    }
-  }
-
-  async function runStream(params: {
-    conversationId: string
-    messageId: string
-    personaId: string | null
-    profile: ChatProfileSecret
-    messages: ChatRequestMessage[]
-    controller: AbortController
-  }): Promise<void> {
-    const {
-      conversationId,
-      messageId,
-      personaId,
-      profile,
-      messages,
-      controller
-    } = params
-    let content = ''
-
-    try {
-      content = await chatService.stream({
-        profile,
-        messages,
-        signal: controller.signal,
-        onDelta: (delta) => {
-          content += delta
-          send('chat:delta', { conversationId, messageId, delta })
-        }
-      })
-
-      await persistMessage(conversationId, messageId, {
-        content,
-        status: 'done',
-        error: undefined
-      })
-      send('chat:done', { conversationId, messageId, content })
-      onTurnComplete?.(conversationId, personaId)
-    } catch (error) {
-      const appError = mapFetchError(error)
-      const status = appError.code === 'aborted' ? 'aborted' : 'error'
-      await persistMessage(conversationId, messageId, {
-        content,
-        status,
-        error:
-          status === 'error'
-            ? { code: appError.code, message: appError.message }
-            : undefined
-      })
-      send('chat:error', {
-        conversationId,
-        messageId,
-        code: appError.code,
-        message: appError.message,
-        content
-      })
-      if (status === 'aborted') {
-        onTurnComplete?.(conversationId, personaId)
-      }
-    } finally {
-      if (activeTask?.controller === controller) activeTask = null
-    }
-  }
 
   ipcMain.handle('config:get', () => ({
     config: configStore.getView(),
@@ -418,7 +321,7 @@ export function registerIpc(deps: IpcDeps): void {
   )
 
   ipcMain.handle('conversation:delete', async (_event, { id }: { id: string }) => {
-    if (activeTask?.conversationId === id) activeTask.controller.abort()
+    turnService.abort(id)
     if (imageService.busyConversationId() === id) await imageService.abort(id)
     await repo.delete(id)
     return { ok: true }
@@ -447,9 +350,7 @@ export function registerIpc(deps: IpcDeps): void {
   )
 
   ipcMain.handle('chat:abort', async (_event, { conversationId }: { conversationId: string }) => {
-    if (activeTask?.conversationId === conversationId) {
-      activeTask.controller.abort()
-    }
+    turnService.abort(conversationId)
     return { ok: true }
   })
 
@@ -495,94 +396,10 @@ export function registerIpc(deps: IpcDeps): void {
   )
 
   ipcMain.handle('chat:send', async (_event, input: ChatSendInput) => {
-    if (activeTask || imageService.isBusy()) {
+    if (imageService.isBusy()) {
       throw new AppError('server', '请先停止当前生成')
     }
-
-    const conversation = await repo.get(input.conversationId)
-    const sticker = input.stickerId ? stickerService.resolve(input.stickerId) : null
-    if (input.stickerId && !sticker) {
-      throw new AppError('not_found', '表情包不存在')
-    }
-
-    const profile = configStore.getProfileSecret(conversation.profileId)
-    if (!profile) {
-      throw new AppError('not_found', '所用模型已删除，请到设置中重新选择')
-    }
-
-    const updated = await repo.mutate(input.conversationId, (draft) => {
-      applyUserMessage(draft, input, sticker)
-      draft.messages.push({
-        id: input.assistantMessageId,
-        role: 'assistant',
-        kind: 'text',
-        content: '',
-        personaId: draft.personaId,
-        status: 'streaming',
-        createdAt: Date.now()
-      })
-      if (draft.title === DEFAULT_CONVERSATION_TITLE) {
-        draft.title = deriveTitle({
-          kind: sticker ? 'sticker' : 'text',
-          content: input.content,
-          stickerName: sticker?.name
-        })
-      }
-    })
-
-    const controller = new AbortController()
-    activeTask = { conversationId: input.conversationId, controller }
-
-    const persona = configStore.getPersona(updated.personaId)
-    const memory = await memoryStore.read(updated.id, updated.personaId)
-    const now = Date.now()
-    const completed = completedTurns(updated.messages, updated.personaId)
-    // 最近日记只用于保持叙事连续，读取失败不影响本轮回复
-    const diaryBlock = await diaryService.recentBlock(updated.personaId)
-
-    // 主动回忆：隔满 8 轮后以 15% 概率唤起一条旧事，交给模型自然提起
-    let activeRecallBlock: string | null = null
-    if (
-      shouldAttemptActiveRecall(
-        completed,
-        memory.memory.lastActiveRecallTurn,
-        Math.random
-      )
-    ) {
-      const recalled = pickActiveRecallItem(memory.memory.items, now)
-      if (recalled) {
-        activeRecallBlock = renderActiveRecallBlock(recalled)
-        await memoryStore.noteActiveRecall({
-          conversationId: updated.id,
-          personaId: updated.personaId,
-          turn: completed
-        })
-      }
-    }
-
-    const messages = buildContextMessages({
-      messages: updated.messages,
-      personaPrompt: persona?.systemPrompt,
-      stickerInstruction: buildStickerInstruction(stickerService.list()),
-      memoryBlock: buildMemoryBlock(memory.memory.items, {
-        query: input.content,
-        now,
-        episodes: memory.memory.episodes,
-        triples: memory.memory.triples
-      }),
-      activeRecallBlock,
-      diaryBlock
-    })
-
-    void runStream({
-      conversationId: input.conversationId,
-      messageId: input.assistantMessageId,
-      personaId: conversation.personaId,
-      profile,
-      messages,
-      controller
-    })
-
+    await turnService.start(input)
     return { ok: true }
   })
 
@@ -611,35 +428,12 @@ export function registerIpc(deps: IpcDeps): void {
       return { ok: true }
     }
   )
-}
 
-function applyUserMessage(
-  conversation: Conversation,
-  input: ChatSendInput,
-  sticker: Sticker | null
-): void {
-  const index = conversation.messages.findIndex(
-    (message) => message.id === input.userMessageId
-  )
+  ipcMain.handle('qq:status', () => qqService.getStatus())
 
-  if (index !== -1) {
-    conversation.messages = conversation.messages.slice(0, index + 1)
-    conversation.messages[index].content = input.content
-    return
-  }
-
-  conversation.messages.push({
-    id: input.userMessageId,
-    role: 'user',
-    kind: sticker ? 'sticker' : 'text',
-    content: input.content,
-    ...(sticker ? { sticker } : {}),
-    personaId: conversation.personaId,
-    status: 'done',
-    createdAt: Date.now()
+  ipcMain.handle('qq:saveConfig', async (_event, input: QqConfigInput) => {
+    await configStore.saveQqConfig(input)
+    await qqService.restart()
+    return qqService.getStatus()
   })
-}
-
-export function createMessageId(): string {
-  return randomUUID()
 }

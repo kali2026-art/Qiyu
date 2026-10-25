@@ -12,6 +12,7 @@ import {
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { ChatService } from './chat/service'
+import { TurnService } from './chat/turn'
 import { DiaryService } from './diary/service'
 import { DiaryStore } from './diary/store'
 import { registerIpc } from './ipc'
@@ -20,6 +21,7 @@ import { exportMemoryArchive } from './memory/archive'
 import { MemoryExtractor } from './memory/extractor'
 import { rebuildMemoryIndex } from './memory/rebuild'
 import { MemoryStore } from './memory/store'
+import { QqService } from './qq/service'
 import type {
   MemoryArchiveResult,
   MemoryRebuildResult,
@@ -177,11 +179,47 @@ async function bootstrap(): Promise<void> {
     })
   }
 
-  registerIpc({
+  const stickerService = new StickerService(
+    stickersDir,
+    builtinStickersDir,
+    configStore
+  )
+
+  const emit = (channel: string, payload: unknown): void => {
+    mainWindow?.webContents.send(channel, payload)
+  }
+
+  const turnService = new TurnService({
     configStore,
     repo,
     chatService,
-    stickerService: new StickerService(stickersDir, builtinStickersDir, configStore),
+    stickerService,
+    memoryStore,
+    diaryService,
+    emit,
+    onTurnComplete: (conversationId, personaId) => {
+      memoryExtractor.schedule(conversationId, personaId)
+    }
+  })
+
+  const qqService = new QqService({
+    dataDir,
+    configStore,
+    repo,
+    turnService,
+    emit,
+    onStatus: (status) => emit('qq:status', status),
+    log: (message, error) => {
+      console.error(message, error)
+    }
+  })
+
+  registerIpc({
+    configStore,
+    repo,
+    turnService,
+    qqService,
+    stickerService,
     wallpaperService,
     tintTitleBar,
     memoryStore,
@@ -189,13 +227,17 @@ async function bootstrap(): Promise<void> {
     imagesRoot: imagesDir,
     getWindow: () => mainWindow,
     exportArchive,
-    rebuildIndex,
-    onTurnComplete: (conversationId, personaId) => {
-      memoryExtractor.schedule(conversationId, personaId)
-    }
+    rebuildIndex
   })
 
   createWindow()
+
+  // 配置启用时启动 QQ 通道；失败只记录状态，不影响主窗口使用
+  void qqService.restart()
+
+  app.on('will-quit', () => {
+    void qqService.stop(false)
+  })
 
   // 启动后补写缺失的日记，失败只记录日志，不阻塞使用
   void diaryService.backfill().then(

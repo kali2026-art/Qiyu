@@ -298,6 +298,31 @@ export interface ImageProfile {
   negativePrompt?: string
 }
 
+export interface QqConfig {
+  enabled: boolean
+  apiBaseUrl: string
+  accessToken: string
+  listenPort: number
+  personaId: string | null
+}
+
+export interface QqConfigInput {
+  enabled: boolean
+  apiBaseUrl: string
+  accessToken: string
+  listenPort: number
+  personaId: string | null
+}
+
+export interface QqStatus {
+  running: boolean
+  port: number | null
+  lastError: string | null
+  lastMessageAt: number | null
+  handled: number
+  failed: number
+}
+
 export interface AppConfig {
   version: 1
   profiles: ModelProfile[]
@@ -308,6 +333,7 @@ export interface AppConfig {
   stickers: Sticker[]
   sidebarCollapsed: boolean
   wallpaper: WallpaperConfig
+  qq: QqConfig
 }
 
 export interface ModelProfileView extends Omit<ModelProfile, 'apiKeyEnc'> {
@@ -382,6 +408,14 @@ export const IMAGE_SIZE_MAX = 2048
 export const IMAGE_SIZE_STEP = 64
 export const IMAGE_TIMEOUT_MS = 180_000
 export const IMAGE_POLL_IDLE_MS = 60_000
+export const QQ_TEXT_CHUNK_MAX = 1200
+export const DEFAULT_QQ_CONFIG: QqConfig = {
+  enabled: false,
+  apiBaseUrl: 'http://127.0.0.1:3000',
+  accessToken: '',
+  listenPort: 6700,
+  personaId: null
+}
 
 export interface ImageProfileSecret {
   provider: ImageProvider
@@ -535,4 +569,8 @@ export interface AppApi {
   ): Promise<{ ok: true }>
   saveWallpaperSettings(settings: WallpaperSettings): Promise<{ ok: true }>
   tintTitleBar(selection: WallpaperSelection | null): Promise<{ ok: true }>
+  getQqStatus(): Promise<QqStatus>
+  saveQqConfig(input: QqConfigInput): Promise<QqStatus>
+  onQqStatus(cb: (payload: QqStatus) => void): () => void
+  onConversationsChanged(cb: () => void): () => void
 }

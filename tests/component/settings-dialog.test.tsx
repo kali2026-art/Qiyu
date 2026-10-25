@@ -4,7 +4,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 import SettingsDialog from '@renderer/components/SettingsDialog'
-import { DEFAULT_WALLPAPER_SETTINGS } from '@shared/types'
+import { DEFAULT_QQ_CONFIG, DEFAULT_WALLPAPER_SETTINGS } from '@shared/types'
 import type {
   ImageProfileView,
   ModelProfileView,
@@ -115,6 +115,23 @@ function setup(overrides: Partial<ComponentProps<typeof SettingsDialog>> = {}) {
     onSetDefaultWallpaper: vi.fn().mockResolvedValue(undefined),
     onChangeWallpaperSettings: vi.fn(),
     onResetWallpaperSettings: vi.fn(),
+    qqConfig: DEFAULT_QQ_CONFIG,
+    qqStatus: {
+      running: false,
+      port: null,
+      lastError: null,
+      lastMessageAt: null,
+      handled: 0,
+      failed: 0
+    },
+    onSaveQqConfig: vi.fn().mockResolvedValue({
+      running: true,
+      port: 6700,
+      lastError: null,
+      lastMessageAt: null,
+      handled: 0,
+      failed: 0
+    }),
     initialTab: 'models' as const,
     onClose: vi.fn(),
     ...overrides
@@ -232,11 +249,11 @@ describe('SettingsDialog', () => {
     expect(props.onClose).toHaveBeenCalledTimes(1)
   })
 
-  it('顶部五个标签可切换', async () => {
+  it('顶部六个标签可切换', async () => {
     const user = userEvent.setup()
     setup()
 
-    expect(screen.getAllByRole('tab')).toHaveLength(5)
+    expect(screen.getAllByRole('tab')).toHaveLength(6)
     expect(
       screen.getByRole('tab', { name: '对话模型' }).getAttribute('aria-selected')
     ).toBe('true')

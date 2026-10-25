@@ -87,7 +87,11 @@ const api: AppApi = {
   saveWallpaperSettings: (settings) =>
     ipcRenderer.invoke('wallpaper:saveSettings', settings),
   tintTitleBar: (selection) =>
-    ipcRenderer.invoke('wallpaper:tintTitleBar', { selection })
+    ipcRenderer.invoke('wallpaper:tintTitleBar', { selection }),
+  getQqStatus: () => ipcRenderer.invoke('qq:status'),
+  saveQqConfig: (input) => ipcRenderer.invoke('qq:saveConfig', input),
+  onQqStatus: (callback) => subscribe('qq:status', callback),
+  onConversationsChanged: (callback) => subscribe('conversations:changed', callback)
 }
 
 contextBridge.exposeInMainWorld('api', api)

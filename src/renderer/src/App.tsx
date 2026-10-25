@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react'
-import { DEFAULT_WALLPAPER_SETTINGS } from '@shared/types'
+import { DEFAULT_QQ_CONFIG, DEFAULT_WALLPAPER_SETTINGS } from '@shared/types'
 import AmbientBackground from './components/AmbientBackground'
 import ChatHeader from './components/ChatHeader'
 import Composer from './components/Composer'
@@ -218,6 +218,9 @@ export default function App(): JSX.Element {
           onSetDefaultWallpaper={store.setDefaultWallpaper}
           onChangeWallpaperSettings={store.changeWallpaperSettings}
           onResetWallpaperSettings={store.resetWallpaperSettings}
+          qqConfig={store.config?.qq ?? DEFAULT_QQ_CONFIG}
+          qqStatus={store.qqStatus}
+          onSaveQqConfig={store.saveQqConfig}
           initialTab={store.settingsTab}
           onClose={store.closeSettings}
         />

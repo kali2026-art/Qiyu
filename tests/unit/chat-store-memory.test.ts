@@ -115,7 +115,17 @@ function createApi() {
       memoryUpdated = callback
       return () => {}
     }),
-    onDiaryUpdated: vi.fn((_callback: (payload: unknown) => void) => () => {})
+    onDiaryUpdated: vi.fn((_callback: (payload: unknown) => void) => () => {}),
+    getQqStatus: vi.fn(async () => ({
+      running: false,
+      port: null,
+      lastError: null,
+      lastMessageAt: null,
+      handled: 0,
+      failed: 0
+    })),
+    onQqStatus: vi.fn((_callback: (payload: unknown) => void) => () => {}),
+    onConversationsChanged: vi.fn((_callback: () => void) => () => {})
   }
 }
 
