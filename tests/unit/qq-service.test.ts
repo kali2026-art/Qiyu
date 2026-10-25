@@ -1,16 +1,24 @@
-import { mkdtemp, rm } from 'node:fs/promises'
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
 import type { TurnResult, TurnService } from '../../src/main/chat/turn'
 import type { QqServiceDeps } from '../../src/main/qq/service'
 import { QqService } from '../../src/main/qq/service'
+import type { StickerService } from '../../src/main/stickers/service'
 import type { ConfigStore } from '../../src/main/storage/config'
 import type { ConversationRepo } from '../../src/main/storage/conversations'
+import type { Sticker } from '../../src/shared/types'
 import { DEFAULT_QQ_CONFIG } from '../../src/shared/types'
 
 let dir: string
 let fetchMock: Mock<(url: string, init: { body?: string }) => Promise<unknown>>
+
+/** 1x1 PNG，仅用于验证表情包以 base64 发出 */
+const PNG_BYTES = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+  'base64'
+)
 
 beforeEach(async () => {
   dir = await mkdtemp(join(tmpdir(), 'aichat-qq-service-'))
@@ -51,6 +59,14 @@ function makeHarness(result: TurnResult) {
   const repo = { create, rename, get } as unknown as ConversationRepo
   const start = vi.fn(async () => ({ result: Promise.resolve(result) }))
   const turnService = { start } as unknown as TurnService
+  const stickers: Sticker[] = [
+    { id: 'builtin:wink', name: '眨眼', source: 'builtin', file: 'wink.png' },
+    { id: 'builtin:smirk', name: '坏笑', source: 'builtin', file: 'smirk.png' }
+  ]
+  const stickerService = {
+    list: () => stickers,
+    resolveFile: (sticker: Sticker) => join(dir, 'builtin', sticker.file)
+  } as unknown as StickerService
   const configStore = {
     getConfig: () => ({
       activeProfileId: 'profile-1',
@@ -64,10 +80,19 @@ function makeHarness(result: TurnResult) {
     configStore,
     repo,
     turnService,
+    stickerService,
     emit
   }
 
-  return { service: new QqService(deps), start, create, rename, get, emit }
+  return {
+    service: new QqService(deps),
+    start,
+    create,
+    rename,
+    get,
+    emit,
+    stickerService
+  }
 }
 
 const okResult: TurnResult = {
@@ -168,6 +193,78 @@ describe('QqService.handleEvent', () => {
     expect(sentBody()).toEqual({ group_id: 30003, message: '你好，我在。' })
   })
 
+  it('回复中的表情包标记转为图片消息发送', async () => {
+    await mkdir(join(dir, 'builtin'), { recursive: true })
+    await writeFile(join(dir, 'builtin', 'wink.png'), PNG_BYTES)
+
+    const harness = makeHarness({
+      ...okResult,
+      content: '不是哦，我是 AI。[sticker:眨眼]听你说事儿'
+    })
+
+    await harness.service.handleEvent({
+      post_type: 'message',
+      message_type: 'private',
+      self_id: 10001,
+      user_id: 20002,
+      message: '你是谁呀'
+    })
+
+    expect(fetchMock).toHaveBeenCalledTimes(3)
+    expect(sentBody(0)).toEqual({
+      user_id: 20002,
+      message: '不是哦，我是 AI。'
+    })
+    const image = sentBody(1)
+    expect(image.user_id).toBe(20002)
+    const segments = image.message as Array<{
+      type: string
+      data: { file: string }
+    }>
+    expect(segments).toHaveLength(1)
+    expect(segments[0].type).toBe('image')
+    expect(segments[0].data.file).toBe(
+      `base64://${PNG_BYTES.toString('base64')}`
+    )
+    expect(sentBody(2)).toEqual({ user_id: 20002, message: '听你说事儿' })
+  })
+
+  it('表情包文件缺失时跳过图片，其余文本照常发送', async () => {
+    const harness = makeHarness({
+      ...okResult,
+      content: '好的[sticker:坏笑]'
+    })
+
+    await harness.service.handleEvent({
+      post_type: 'message',
+      message_type: 'private',
+      self_id: 10001,
+      user_id: 20002,
+      message: '在吗'
+    })
+
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    expect(sentBody()).toEqual({ user_id: 20002, message: '好的' })
+  })
+
+  it('未知表情包标记从文本中剔除，不再原样发出', async () => {
+    const harness = makeHarness({
+      ...okResult,
+      content: '嗯[sticker:不存在的]好的'
+    })
+
+    await harness.service.handleEvent({
+      post_type: 'message',
+      message_type: 'private',
+      self_id: 10001,
+      user_id: 20002,
+      message: '在吗'
+    })
+
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    expect(sentBody()).toEqual({ user_id: 20002, message: '嗯好的' })
+  })
+
   it('忽略非消息事件与机器人自己发出的消息', async () => {
     const harness = makeHarness(okResult)
 
@@ -224,6 +321,7 @@ describe('QqService.handleEvent', () => {
         get: harness.get
       } as unknown as ConversationRepo,
       turnService: { start: harness.start } as unknown as TurnService,
+      stickerService: harness.stickerService,
       emit: harness.emit
     })
 

@@ -160,6 +160,14 @@ export interface OneBotResponse {
   wording?: string
 }
 
+/** 发给 OneBot 的消息段（如图片）。 */
+export interface OneBotOutSegment {
+  type: string
+  data?: Record<string, unknown>
+}
+
+export type OneBotOutMessage = string | OneBotOutSegment[]
+
 export class OneBotClient {
   constructor(private readonly getConfig: () => QqConfig) {}
 
@@ -192,24 +200,27 @@ export class OneBotClient {
     }
   }
 
-  async sendPrivate(userId: string, text: string): Promise<void> {
-    const chunks = splitQqText(text)
-    for (const chunk of chunks) {
-      await this.call('send_private_msg', {
-        user_id: toNumberOrString(userId),
-        message: chunk
-      })
-    }
+  async sendPrivate(userId: string, message: OneBotOutMessage): Promise<void> {
+    await this.deliver('send_private_msg', { user_id: toNumberOrString(userId) }, message)
   }
 
-  async sendGroup(groupId: string, text: string): Promise<void> {
-    const chunks = splitQqText(text)
-    for (const chunk of chunks) {
-      await this.call('send_group_msg', {
-        group_id: toNumberOrString(groupId),
-        message: chunk
-      })
+  async sendGroup(groupId: string, message: OneBotOutMessage): Promise<void> {
+    await this.deliver('send_group_msg', { group_id: toNumberOrString(groupId) }, message)
+  }
+
+  /** 文本按长度切分逐条发送；消息段数组（含图片）整体作为一条消息发送。 */
+  private async deliver(
+    action: string,
+    base: Record<string, unknown>,
+    message: OneBotOutMessage
+  ): Promise<void> {
+    if (typeof message === 'string') {
+      for (const chunk of splitQqText(message)) {
+        await this.call(action, { ...base, message: chunk })
+      }
+      return
     }
+    await this.call(action, { ...base, message })
   }
 }
 

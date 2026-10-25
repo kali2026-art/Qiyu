@@ -1,14 +1,21 @@
+import { readFile } from 'node:fs/promises'
 import {
   createServer,
   type IncomingMessage,
   type Server,
   type ServerResponse
 } from 'node:http'
+import { parseStickerTokens } from '../../shared/sticker'
 import type { QqConfig, QqStatus } from '../../shared/types'
 import type { TurnService } from '../chat/turn'
 import type { ConfigStore } from '../storage/config'
 import type { ConversationRepo } from '../storage/conversations'
-import { OneBotClient, parseQqMessage } from './onebot'
+import type { StickerService } from '../stickers/service'
+import {
+  OneBotClient,
+  parseQqMessage,
+  type OneBotOutMessage
+} from './onebot'
 import { QqSessionStore } from './sessions'
 
 const MAX_BODY_BYTES = 1024 * 1024
@@ -31,6 +38,7 @@ export interface QqServiceDeps {
   configStore: ConfigStore
   repo: ConversationRepo
   turnService: TurnService
+  stickerService: StickerService
   emit: (channel: string, payload: unknown) => void
   onStatus?: (status: QqStatus) => void
   log?: (message: string, error?: unknown) => void
@@ -329,10 +337,48 @@ export class QqService {
   }
 
   private async send(target: QqTarget, text: string): Promise<void> {
-    if (target.kind === 'group') {
-      await this.client.sendGroup(target.id, text)
-    } else {
-      await this.client.sendPrivate(target.id, text)
+    // 回复里的 [sticker:名称] 标记转成真实图片发送；识别不了的标记直接剔除
+    const { stickerService } = this.deps
+    const segments = parseStickerTokens(text, {
+      stickers: stickerService.list()
+    })
+
+    const parts: OneBotOutMessage[] = []
+    let buffer = ''
+    const flush = (): void => {
+      const cleaned = buffer.replace(/\[sticker:[^\]\n]*\]/gi, '').trim()
+      if (cleaned) parts.push(cleaned)
+      buffer = ''
+    }
+
+    for (const segment of segments) {
+      if (segment.type === 'text') {
+        buffer += segment.text
+        continue
+      }
+      flush()
+      // 用 base64 传图，避免本地路径（含中文）在 NapCat 侧解析失败；
+      // 图片缺失时只跳过这一个表情，不影响整条回复
+      try {
+        const bytes = await readFile(stickerService.resolveFile(segment.sticker))
+        parts.push([
+          {
+            type: 'image',
+            data: { file: `base64://${bytes.toString('base64')}` }
+          }
+        ])
+      } catch (error) {
+        this.deps.log?.('表情包读取失败，已跳过', error)
+      }
+    }
+    flush()
+
+    for (const part of parts) {
+      if (target.kind === 'group') {
+        await this.client.sendGroup(target.id, part)
+      } else {
+        await this.client.sendPrivate(target.id, part)
+      }
     }
   }
 

@@ -9,6 +9,7 @@ import {
   shell,
   safeStorage
 } from 'electron'
+import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { ChatService } from './chat/service'
@@ -75,9 +76,18 @@ async function bootstrap(): Promise<void> {
   const imagesDir = join(dataDir, 'images')
   const stickersDir = join(dataDir, 'stickers')
   const wallpapersDir = join(dataDir, 'wallpapers')
-  const builtinStickersDir = app.isPackaged
-    ? join(process.resourcesPath, 'resources', 'stickers', 'builtin')
-    : join(app.getAppPath(), 'resources', 'stickers', 'builtin')
+  // 内置表情目录：dev / 打包两种布局不同，按顺序取第一个真实存在的
+  const builtinStickerCandidates = [
+    // dev：out/main → 项目根目录
+    join(__dirname, '../../resources/stickers/builtin'),
+    join(app.getAppPath(), 'resources', 'stickers', 'builtin'),
+    // 打包：extraResources 把 resources 复制到 process.resourcesPath/resources
+    join(process.resourcesPath, 'resources', 'stickers', 'builtin'),
+    join(process.resourcesPath, 'stickers', 'builtin')
+  ]
+  const builtinStickersDir =
+    builtinStickerCandidates.find((dir) => existsSync(dir)) ??
+    builtinStickerCandidates[0]
 
   await ensureDir(dataDir)
   await ensureDir(stickersDir)
@@ -207,6 +217,7 @@ async function bootstrap(): Promise<void> {
     configStore,
     repo,
     turnService,
+    stickerService,
     emit,
     onStatus: (status) => emit('qq:status', status),
     log: (message, error) => {
@@ -285,16 +296,21 @@ function createWindow(): void {
     }
   })
 
+  // 从集成终端（VS Code / Trae）等带隐藏启动信息的进程启动时，
+  // 系统会忽略首次 ShowWindow，且 ready-to-show 在 dev 模式下可能不触发，
+  // 这里多加几个兜底时机，确保窗口一定会显示出来
+  const revealWindow = (): void => {
+    if (!mainWindow || mainWindow.isDestroyed() || mainWindow.isVisible()) return
+    mainWindow.show()
+    mainWindow.focus()
+  }
+
   mainWindow.on('ready-to-show', () => {
-    mainWindow?.show()
-    // 从集成终端（VS Code / Trae）等带隐藏启动信息的进程启动时，
-    // 系统会忽略首次 ShowWindow，这里补一次，避免窗口一直不出现
-    setTimeout(() => {
-      if (!mainWindow) return
-      mainWindow.show()
-      mainWindow.focus()
-    }, 150)
+    revealWindow()
+    setTimeout(revealWindow, 150)
   })
+  mainWindow.webContents.on('did-finish-load', revealWindow)
+  setTimeout(revealWindow, 3000)
   mainWindow.on('closed', () => {
     mainWindow = null
   })
