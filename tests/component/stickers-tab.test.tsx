@@ -1,9 +1,13 @@
 // @vitest-environment jsdom
-import { render, screen, waitFor } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 import StickersTab from '@renderer/components/settings/StickersTab'
-import type { Sticker, StickerImportResult } from '@shared/types'
+import type {
+  Sticker,
+  StickerCaptionConfigView,
+  StickerImportResult
+} from '@shared/types'
 
 const stickers: Sticker[] = [
   { id: 'builtin:smile', name: '微笑', source: 'builtin', file: 'smile.png' },
@@ -13,16 +17,37 @@ const stickers: Sticker[] = [
 
 const EMPTY: StickerImportResult = { imported: [], errors: [] }
 
+const CAPTION_CONFIG: StickerCaptionConfigView = {
+  enabled: true,
+  baseUrl: 'https://api.openai.com/v1',
+  model: 'gpt-4o',
+  apiKeyMasked: '',
+  configured: false
+}
+
 function setup(overrides: Partial<React.ComponentProps<typeof StickersTab>> = {}) {
   const props = {
     stickers,
+    captionConfig: CAPTION_CONFIG,
+    captionProgress: null,
     onImport: vi.fn().mockResolvedValue(EMPTY),
     onRename: vi.fn().mockResolvedValue({ ...stickers[2], name: '开心2' }),
     onDelete: vi.fn().mockResolvedValue(undefined),
+    onCaption: vi.fn().mockResolvedValue(stickers[2]),
+    onCaptionAll: vi.fn().mockResolvedValue({ total: 0, done: 0, failed: 0, errors: [] }),
+    onUpdateCaption: vi.fn().mockResolvedValue(stickers[2]),
+    onSaveCaptionConfig: vi.fn().mockResolvedValue(CAPTION_CONFIG),
+    onTestCaption: vi.fn().mockResolvedValue({ ok: true, message: '连接成功' }),
     ...overrides
   }
   render(<StickersTab {...props} />)
   return props
+}
+
+function renameFormSave(): HTMLElement {
+  const form = screen.getByLabelText('表情包名称').closest('form')
+  if (!form) throw new Error('改名表单未渲染')
+  return within(form).getByRole('button', { name: '保存' })
 }
 
 describe('StickersTab', () => {
@@ -109,7 +134,7 @@ describe('StickersTab', () => {
     const input = screen.getByLabelText('表情包名称')
     await user.clear(input)
     await user.type(input, '开心2')
-    await user.click(screen.getByRole('button', { name: '保存' }))
+    await user.click(renameFormSave())
 
     await waitFor(() => {
       expect(props.onRename).toHaveBeenCalledWith('user-1', '开心2')
@@ -127,7 +152,7 @@ describe('StickersTab', () => {
     })
 
     await user.click(screen.getByLabelText('改名 开心'))
-    await user.click(screen.getByRole('button', { name: '保存' }))
+    await user.click(renameFormSave())
 
     await waitFor(() => {
       expect(screen.getByText('名称已存在')).not.toBeNull()

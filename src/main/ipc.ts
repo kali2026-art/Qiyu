@@ -1,5 +1,6 @@
-import { dialog, ipcMain, shell, type BrowserWindow } from 'electron'
-import { resolve, sep } from 'node:path'
+import { dialog, ipcMain, nativeImage, shell, type BrowserWindow } from 'electron'
+import { readFile } from 'node:fs/promises'
+import { extname, resolve, sep } from 'node:path'
 import type {
   DiaryUpdateInput,
   ImageGenerateInput,
@@ -13,9 +14,12 @@ import type {
   ModelProfileInput,
   PersonaInput,
   QqConfigInput,
+  StickerCaptionConfigInput,
+  StickerCaptionInput,
   WallpaperSelection,
   WallpaperSettings
 } from '../shared/types'
+import { STICKER_CAPTION_MAX_EDGE } from '../shared/types'
 import type { TurnService } from './chat/turn'
 import type { DiaryService } from './diary/service'
 import { AppError, mapFetchError } from './errors'
@@ -32,6 +36,7 @@ import type { QqService } from './qq/service'
 import type { ConfigStore } from './storage/config'
 import { normalizeWallpaperSelection } from './storage/config'
 import type { ConversationRepo } from './storage/conversations'
+import { StickerCaptioner } from './stickers/captioner'
 import type { StickerService } from './stickers/service'
 import type { WallpaperService } from './wallpaper/service'
 
@@ -57,6 +62,40 @@ interface ChatSendInput {
   assistantMessageId: string
   content: string
   stickerId?: string
+}
+
+const STICKER_MIME: Record<string, string> = {
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.webp': 'image/webp',
+  '.gif': 'image/gif'
+}
+
+async function encodeStickerImage(file: string): Promise<string> {
+  const image = nativeImage.createFromPath(file)
+  if (!image.isEmpty()) {
+    const { width, height } = image.getSize()
+    const maxEdge = Math.max(width, height)
+    const scaled =
+      maxEdge > STICKER_CAPTION_MAX_EDGE
+        ? image.resize({
+            width: Math.max(
+              1,
+              Math.round((width * STICKER_CAPTION_MAX_EDGE) / maxEdge)
+            ),
+            height: Math.max(
+              1,
+              Math.round((height * STICKER_CAPTION_MAX_EDGE) / maxEdge)
+            ),
+            quality: 'good'
+          })
+        : image
+    return `data:image/png;base64,${scaled.toPNG().toString('base64')}`
+  }
+  const raw = await readFile(file)
+  const mime = STICKER_MIME[extname(file).toLowerCase()] ?? 'image/png'
+  return `data:${mime};base64,${raw.toString('base64')}`
 }
 
 export function registerIpc(deps: IpcDeps): void {
@@ -86,6 +125,17 @@ export function registerIpc(deps: IpcDeps): void {
     imagesRoot,
     emit: send,
     isChatBusy: () => turnService.isBusy()
+  })
+
+  const captioner = new StickerCaptioner({
+    stickers: stickerService,
+    getProfile: () => {
+      const config = configStore.getStickerCaptionConfig()
+      if (!config.enabled) return null
+      return configStore.getStickerCaptionSecret()
+    },
+    encode: encodeStickerImage,
+    onProgress: (progress) => send('sticker:captionProgress', progress)
   })
 
   ipcMain.handle('config:get', () => ({
@@ -174,7 +224,13 @@ export function registerIpc(deps: IpcDeps): void {
     if (result.canceled || result.filePaths.length === 0) {
       return { imported: [], errors: [] }
     }
-    return stickerService.import(result.filePaths)
+    const imported = await stickerService.import(result.filePaths)
+    if (imported.imported.length > 0) {
+      void captioner
+        .captionMany({ ids: imported.imported.map((sticker) => sticker.id) })
+        .catch(() => undefined)
+    }
+    return imported
   })
 
   ipcMain.handle(
@@ -187,6 +243,55 @@ export function registerIpc(deps: IpcDeps): void {
     await stickerService.delete(id)
     return { ok: true }
   })
+
+  ipcMain.handle('sticker:caption', (_event, { id }: { id: string }) =>
+    captioner.captionOne(id)
+  )
+
+  ipcMain.handle(
+    'sticker:captionAll',
+    (_event, { force, ids }: { force?: boolean; ids?: string[] } = {}) =>
+      captioner.captionMany({ force, ids })
+  )
+
+  ipcMain.handle(
+    'sticker:captionUpdate',
+    (_event, { id, input }: { id: string; input: StickerCaptionInput }) =>
+      stickerService.saveCaption(id, input)
+  )
+
+  ipcMain.handle(
+    'sticker:captionConfig:save',
+    (_event, input: StickerCaptionConfigInput) =>
+      configStore.saveStickerCaptionConfig(input)
+  )
+
+  ipcMain.handle(
+    'sticker:captionConfig:test',
+    async (_event, input?: StickerCaptionConfigInput) => {
+      const stored = configStore.getStickerCaptionSecret()
+      const baseUrl = (input?.baseUrl?.trim() || stored?.baseUrl || '').replace(
+        /\/+$/,
+        ''
+      )
+      const apiKey = input?.apiKey?.trim() || stored?.apiKey || ''
+      if (!baseUrl) return { ok: false, message: '请填写 Base URL' }
+      if (!apiKey) return { ok: false, message: '请填写 API Key' }
+
+      try {
+        const response = await fetch(`${baseUrl}/models`, {
+          headers: { Authorization: `Bearer ${apiKey}` },
+          signal: AbortSignal.timeout(15_000)
+        })
+        if (!response.ok) {
+          return { ok: false, message: `连接失败（HTTP ${response.status}）` }
+        }
+        return { ok: true, message: '连接成功' }
+      } catch (error) {
+        return { ok: false, message: mapFetchError(error).message }
+      }
+    }
+  )
 
   const requireWallpaperSelection = (
     selection: WallpaperSelection | null

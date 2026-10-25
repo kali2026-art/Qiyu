@@ -35,6 +35,17 @@ const api: AppApi = {
   importStickers: () => ipcRenderer.invoke('sticker:import'),
   renameSticker: (id, name) => ipcRenderer.invoke('sticker:rename', { id, name }),
   deleteSticker: (id) => ipcRenderer.invoke('sticker:delete', { id }),
+  captionSticker: (id) => ipcRenderer.invoke('sticker:caption', { id }),
+  captionAllStickers: (force) =>
+    ipcRenderer.invoke('sticker:captionAll', { force }),
+  updateStickerCaption: (id, input) =>
+    ipcRenderer.invoke('sticker:captionUpdate', { id, input }),
+  saveStickerCaptionConfig: (input) =>
+    ipcRenderer.invoke('sticker:captionConfig:save', input),
+  testStickerCaptionConnection: (input) =>
+    ipcRenderer.invoke('sticker:captionConfig:test', input),
+  onStickerCaptionProgress: (callback) =>
+    subscribe('sticker:captionProgress', callback),
   listConversations: () => ipcRenderer.invoke('conversation:list'),
   getConversation: (id) => ipcRenderer.invoke('conversation:get', { id }),
   createConversation: (profileId, personaId) =>

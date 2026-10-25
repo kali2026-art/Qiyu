@@ -3,7 +3,7 @@ import { copyFile, mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import type { Sticker } from '../../src/shared/types'
+import type { Sticker, StickerCaption } from '../../src/shared/types'
 import { STICKER_IMPORT_MAX_BYTES } from '../../src/shared/types'
 import { BUILTIN_STICKERS } from '../../src/main/stickers/builtin'
 import { StickerService } from '../../src/main/stickers/service'
@@ -15,6 +15,7 @@ const PNG_BYTES = Buffer.from(
 
 class MemoryConfig {
   private stickers: Sticker[] = []
+  private captions: Record<string, StickerCaption> = {}
 
   getStickers(): Sticker[] {
     return this.stickers.map((sticker) => ({ ...sticker }))
@@ -22,6 +23,28 @@ class MemoryConfig {
 
   async saveStickers(stickers: Sticker[]): Promise<void> {
     this.stickers = stickers.map((sticker) => ({ ...sticker }))
+  }
+
+  getStickerCaptions(): Record<string, StickerCaption> {
+    return Object.fromEntries(
+      Object.entries(this.captions).map(([id, caption]) => [
+        id,
+        { ...caption, emotion: [...caption.emotion] }
+      ])
+    )
+  }
+
+  getStickerCaption(id: string): StickerCaption | null {
+    const caption = this.captions[id]
+    return caption ? { ...caption, emotion: [...caption.emotion] } : null
+  }
+
+  async saveStickerCaption(id: string, caption: StickerCaption): Promise<void> {
+    this.captions[id] = { ...caption, emotion: [...caption.emotion] }
+  }
+
+  async deleteStickerCaption(id: string): Promise<void> {
+    delete this.captions[id]
   }
 }
 
@@ -183,6 +206,67 @@ describe('StickerService', () => {
   it('拒绝删除内置表情包', async () => {
     await expect(service.delete('builtin:smile')).rejects.toThrow('内置')
     expect(service.list()).toHaveLength(BUILTIN_STICKERS.length)
+  })
+
+  it('保存语义卡后列表与解析结果都带出描述', async () => {
+    const sticker = await importOne('开心.png')
+    expect(service.hasCaption(sticker.id)).toBe(false)
+
+    const updated = await service.saveCaption(sticker.id, {
+      description: '小猫竖起大拇指',
+      emotion: ['开心', '赞同'],
+      scene: '对方说得对时'
+    })
+
+    expect(updated).toMatchObject({
+      description: '小猫竖起大拇指',
+      emotion: ['开心', '赞同'],
+      scene: '对方说得对时'
+    })
+    expect(service.hasCaption(sticker.id)).toBe(true)
+    expect(service.resolve(sticker.id)).toMatchObject({
+      description: '小猫竖起大拇指'
+    })
+    expect(
+      service.list().find((item) => item.id === sticker.id)?.emotion
+    ).toEqual(['开心', '赞同'])
+  })
+
+  it('内置表情包也可以保存语义卡', async () => {
+    const builtin = BUILTIN_STICKERS[0]
+
+    await service.saveCaption(builtin.id, {
+      description: '微笑',
+      emotion: ['友好'],
+      scene: '打招呼时'
+    })
+
+    expect(service.hasCaption(builtin.id)).toBe(true)
+    expect(service.list()[0].description).toBe('微笑')
+  })
+
+  it('给不存在的表情包保存语义卡时报错', async () => {
+    await expect(
+      service.saveCaption('missing', {
+        description: '不存在',
+        emotion: [],
+        scene: ''
+      })
+    ).rejects.toThrow('不存在')
+  })
+
+  it('删除表情包时一并清理语义卡', async () => {
+    const sticker = await importOne('开心.png')
+    await service.saveCaption(sticker.id, {
+      description: '开心',
+      emotion: ['开心'],
+      scene: ''
+    })
+
+    await service.delete(sticker.id)
+
+    expect(config.getStickerCaption(sticker.id)).toBeNull()
+    expect(service.hasCaption(sticker.id)).toBe(false)
   })
 
   it('resolveFile 返回内置与用户文件的绝对路径', async () => {

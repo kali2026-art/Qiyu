@@ -10,6 +10,11 @@ import type {
   QqConfigInput,
   QqStatus,
   Sticker,
+  StickerCaptionBatchResult,
+  StickerCaptionConfigInput,
+  StickerCaptionConfigView,
+  StickerCaptionInput,
+  StickerCaptionProgress,
   StickerImportResult,
   WallpaperAsset,
   WallpaperImportResult,
@@ -52,9 +57,23 @@ export interface SettingsDialogProps {
   onDuplicatePersona: (id: string) => Promise<Persona>
 
   stickers: Sticker[]
+  stickerCaption: StickerCaptionConfigView
+  stickerCaptionProgress: StickerCaptionProgress | null
   onImportStickers: () => Promise<StickerImportResult>
   onRenameSticker: (id: string, name: string) => Promise<Sticker>
   onDeleteSticker: (id: string) => Promise<void>
+  onCaptionSticker: (id: string) => Promise<Sticker>
+  onCaptionAllStickers: (force?: boolean) => Promise<StickerCaptionBatchResult>
+  onUpdateStickerCaption: (
+    id: string,
+    input: StickerCaptionInput
+  ) => Promise<Sticker>
+  onSaveStickerCaptionConfig: (
+    input: StickerCaptionConfigInput
+  ) => Promise<StickerCaptionConfigView>
+  onTestStickerCaption: (
+    input?: StickerCaptionConfigInput
+  ) => Promise<{ ok: boolean; message: string }>
 
   wallpaperAssets: WallpaperAsset[]
   wallpaperSettings: WallpaperSettings
@@ -110,9 +129,16 @@ export default function SettingsDialog({
   onDeletePersona,
   onDuplicatePersona,
   stickers,
+  stickerCaption,
+  stickerCaptionProgress,
   onImportStickers,
   onRenameSticker,
   onDeleteSticker,
+  onCaptionSticker,
+  onCaptionAllStickers,
+  onUpdateStickerCaption,
+  onSaveStickerCaptionConfig,
+  onTestStickerCaption,
   wallpaperAssets,
   wallpaperSettings,
   wallpaperDefault,
@@ -248,9 +274,16 @@ export default function SettingsDialog({
         {activeTab === 'stickers' && (
           <StickersTab
             stickers={stickers}
+            captionConfig={stickerCaption}
+            captionProgress={stickerCaptionProgress}
             onImport={onImportStickers}
             onRename={onRenameSticker}
             onDelete={onDeleteSticker}
+            onCaption={onCaptionSticker}
+            onCaptionAll={onCaptionAllStickers}
+            onUpdateCaption={onUpdateStickerCaption}
+            onSaveCaptionConfig={onSaveStickerCaptionConfig}
+            onTestCaption={onTestStickerCaption}
           />
         )}
 

@@ -1,5 +1,10 @@
 import { useEffect, useRef } from 'react'
-import { DEFAULT_QQ_CONFIG, DEFAULT_WALLPAPER_SETTINGS } from '@shared/types'
+import {
+  DEFAULT_QQ_CONFIG,
+  DEFAULT_STICKER_CAPTION_CONFIG,
+  DEFAULT_WALLPAPER_SETTINGS
+} from '@shared/types'
+import type { StickerCaptionConfigView } from '@shared/types'
 import AmbientBackground from './components/AmbientBackground'
 import ChatHeader from './components/ChatHeader'
 import Composer from './components/Composer'
@@ -15,6 +20,14 @@ import {
   resolveWallpaper
 } from './lib/wallpaper'
 import { useChatStore } from './stores/chatStore'
+
+const FALLBACK_CAPTION_VIEW: StickerCaptionConfigView = {
+  enabled: DEFAULT_STICKER_CAPTION_CONFIG.enabled,
+  baseUrl: DEFAULT_STICKER_CAPTION_CONFIG.baseUrl,
+  model: DEFAULT_STICKER_CAPTION_CONFIG.model,
+  apiKeyMasked: '',
+  configured: false
+}
 
 export default function App(): JSX.Element {
   const store = useChatStore()
@@ -202,9 +215,16 @@ export default function App(): JSX.Element {
           onDeletePersona={store.deletePersona}
           onDuplicatePersona={store.duplicatePersona}
           stickers={store.stickers}
+          stickerCaption={store.config?.stickerCaption ?? FALLBACK_CAPTION_VIEW}
+          stickerCaptionProgress={store.captionProgress}
           onImportStickers={store.importStickers}
           onRenameSticker={store.renameSticker}
           onDeleteSticker={store.deleteSticker}
+          onCaptionSticker={store.captionSticker}
+          onCaptionAllStickers={store.captionAllStickers}
+          onUpdateStickerCaption={store.updateStickerCaption}
+          onSaveStickerCaptionConfig={store.saveStickerCaptionConfig}
+          onTestStickerCaption={store.testStickerCaptionConnection}
           wallpaperAssets={store.config?.wallpaper.assets ?? []}
           wallpaperSettings={wallpaperSettings}
           wallpaperDefault={store.config?.wallpaper.defaultSelection ?? null}

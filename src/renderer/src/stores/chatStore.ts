@@ -19,6 +19,11 @@ import type {
   QqConfigInput,
   QqStatus,
   Sticker,
+  StickerCaptionBatchResult,
+  StickerCaptionConfigInput,
+  StickerCaptionConfigView,
+  StickerCaptionInput,
+  StickerCaptionProgress,
   StickerImportResult,
   WallpaperAsset,
   WallpaperImportResult,
@@ -68,6 +73,7 @@ export interface ChatState {
   activeImageProfile: ImageProfileView | null
   builtinPersonas: Persona[]
   stickers: Sticker[]
+  captionProgress: StickerCaptionProgress | null
   conversations: ConversationSummary[]
   current: Conversation | null
   streams: Record<string, StreamState>
@@ -138,6 +144,18 @@ export interface ChatState {
   importStickers: () => Promise<StickerImportResult>
   renameSticker: (id: string, name: string) => Promise<Sticker>
   deleteSticker: (id: string) => Promise<void>
+  captionSticker: (id: string) => Promise<Sticker>
+  captionAllStickers: (force?: boolean) => Promise<StickerCaptionBatchResult>
+  updateStickerCaption: (
+    id: string,
+    input: StickerCaptionInput
+  ) => Promise<Sticker>
+  saveStickerCaptionConfig: (
+    input: StickerCaptionConfigInput
+  ) => Promise<StickerCaptionConfigView>
+  testStickerCaptionConnection: (
+    input?: StickerCaptionConfigInput
+  ) => Promise<{ ok: boolean; message: string }>
   importWallpapers: () => Promise<WallpaperImportResult>
   renameWallpaper: (id: string, name: string) => Promise<WallpaperAsset>
   deleteWallpaper: (id: string) => Promise<void>
@@ -214,6 +232,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
   activeImageProfile: null,
   builtinPersonas: [],
   stickers: [],
+  captionProgress: null,
   conversations: [],
   current: null,
   streams: {},
@@ -381,6 +400,13 @@ export const useChatStore = create<ChatState>((set, get) => ({
     })
 
     window.api.onQqStatus((status) => set({ qqStatus: status }))
+
+    window.api.onStickerCaptionProgress((progress) => {
+      set({ captionProgress: progress })
+      if (progress.done >= progress.total) {
+        void get().reloadStickers()
+      }
+    })
 
     // QQ 等外部通道写入会话后，列表与当前打开的会话都要跟着刷新
     window.api.onConversationsChanged(() => {
@@ -876,6 +902,33 @@ export const useChatStore = create<ChatState>((set, get) => ({
     await window.api.deleteSticker(id)
     await get().reloadStickers()
   },
+
+  captionSticker: async (id) => {
+    const sticker = await window.api.captionSticker(id)
+    await get().reloadStickers()
+    return sticker
+  },
+
+  captionAllStickers: async (force) => {
+    const result = await window.api.captionAllStickers(force)
+    await get().reloadStickers()
+    return result
+  },
+
+  updateStickerCaption: async (id, input) => {
+    const sticker = await window.api.updateStickerCaption(id, input)
+    await get().reloadStickers()
+    return sticker
+  },
+
+  saveStickerCaptionConfig: async (input) => {
+    const view = await window.api.saveStickerCaptionConfig(input)
+    await get().reloadConfig()
+    return view
+  },
+
+  testStickerCaptionConnection: (input) =>
+    window.api.testStickerCaptionConnection(input),
 
   importWallpapers: async () => {
     const result = await window.api.importWallpapers()

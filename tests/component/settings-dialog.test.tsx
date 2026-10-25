@@ -9,7 +9,8 @@ import type {
   ImageProfileView,
   ModelProfileView,
   Persona,
-  Sticker
+  Sticker,
+  StickerCaptionConfigView
 } from '@shared/types'
 
 const profiles: ModelProfileView[] = [
@@ -67,6 +68,14 @@ const stickers: Sticker[] = [
   { id: 'builtin:smile', name: '微笑', source: 'builtin', file: 'smile.png' }
 ]
 
+const captionConfig: StickerCaptionConfigView = {
+  enabled: true,
+  baseUrl: 'https://api.openai.com/v1',
+  model: 'gpt-4o',
+  apiKeyMasked: '',
+  configured: false
+}
+
 function setup(overrides: Partial<ComponentProps<typeof SettingsDialog>> = {}) {
   const props = {
     profiles,
@@ -97,6 +106,15 @@ function setup(overrides: Partial<ComponentProps<typeof SettingsDialog>> = {}) {
     onImportStickers: vi.fn().mockResolvedValue({ imported: [], errors: [] }),
     onRenameSticker: vi.fn().mockResolvedValue(stickers[0]),
     onDeleteSticker: vi.fn().mockResolvedValue(undefined),
+    stickerCaption: captionConfig,
+    stickerCaptionProgress: null,
+    onCaptionSticker: vi.fn().mockResolvedValue(stickers[0]),
+    onCaptionAllStickers: vi
+      .fn()
+      .mockResolvedValue({ total: 0, done: 0, failed: 0, errors: [] }),
+    onUpdateStickerCaption: vi.fn().mockResolvedValue(stickers[0]),
+    onSaveStickerCaptionConfig: vi.fn().mockResolvedValue(captionConfig),
+    onTestStickerCaption: vi.fn().mockResolvedValue({ ok: true, message: '连接成功' }),
     wallpaperAssets: [],
     wallpaperSettings: DEFAULT_WALLPAPER_SETTINGS,
     wallpaperDefault: null,

@@ -52,6 +52,23 @@ export interface Sticker {
   name: string
   source: StickerSource
   file: string
+  description?: string
+  emotion?: string[]
+  scene?: string
+  captionedAt?: number
+}
+
+export interface StickerCaption {
+  description: string
+  emotion: string[]
+  scene: string
+  captionedAt: number
+}
+
+export interface StickerCaptionInput {
+  description: string
+  emotion: string[]
+  scene: string
 }
 
 export interface ImageAttachment {
@@ -323,6 +340,56 @@ export interface QqStatus {
   failed: number
 }
 
+export interface StickerCaptionConfig {
+  enabled: boolean
+  baseUrl: string
+  model: string
+  apiKeyEnc?: string
+}
+
+export interface StickerCaptionConfigInput {
+  enabled: boolean
+  baseUrl: string
+  model: string
+  apiKey?: string
+}
+
+export interface StickerCaptionConfigView {
+  enabled: boolean
+  baseUrl: string
+  model: string
+  apiKeyMasked: string
+  configured: boolean
+}
+
+export interface StickerCaptionSecret {
+  baseUrl: string
+  model: string
+  apiKey: string
+}
+
+export interface StickerCaptionPreset {
+  id: string
+  label: string
+  baseUrl: string
+  model: string
+  note: string
+}
+
+export interface StickerCaptionProgress {
+  stickerId: string
+  done: number
+  total: number
+  failed: number
+}
+
+export interface StickerCaptionBatchResult {
+  total: number
+  done: number
+  failed: number
+  errors: { id: string; name: string; message: string }[]
+}
+
 export interface AppConfig {
   version: 1
   profiles: ModelProfile[]
@@ -331,6 +398,8 @@ export interface AppConfig {
   activeImageProfileId: string | null
   personas: Persona[]
   stickers: Sticker[]
+  stickerCaption: StickerCaptionConfig
+  stickerCaptions: Record<string, StickerCaption>
   sidebarCollapsed: boolean
   wallpaper: WallpaperConfig
   qq: QqConfig
@@ -368,9 +437,11 @@ export interface ImageProfileInput {
   negativePrompt?: string
 }
 
-export interface AppConfigView extends Omit<AppConfig, 'profiles' | 'imageProfiles'> {
+export interface AppConfigView
+  extends Omit<AppConfig, 'profiles' | 'imageProfiles' | 'stickerCaption'> {
   profiles: ModelProfileView[]
   imageProfiles: ImageProfileView[]
+  stickerCaption: StickerCaptionConfigView
 }
 
 export interface ConversationSummary {
@@ -416,6 +487,38 @@ export const DEFAULT_QQ_CONFIG: QqConfig = {
   listenPort: 6700,
   personaId: null
 }
+export const STICKER_CAPTION_TIMEOUT_MS = 60_000
+export const STICKER_CAPTION_MAX_EDGE = 768
+export const STICKER_CAPTION_MAX_EMOTIONS = 3
+export const STICKER_CAPTION_TEXT_MAX = 60
+export const DEFAULT_STICKER_CAPTION_CONFIG: StickerCaptionConfig = {
+  enabled: true,
+  baseUrl: 'https://api.openai.com/v1',
+  model: 'gpt-4o'
+}
+export const STICKER_CAPTION_PRESETS: StickerCaptionPreset[] = [
+  {
+    id: 'openai',
+    label: 'OpenAI · GPT-4o',
+    baseUrl: 'https://api.openai.com/v1',
+    model: 'gpt-4o',
+    note: '识别最稳，需可访问 OpenAI'
+  },
+  {
+    id: 'gemini',
+    label: 'Google · Gemini 2.5 Pro',
+    baseUrl: 'https://generativelanguage.googleapis.com/v1beta/openai',
+    model: 'gemini-2.5-pro',
+    note: '走 OpenAI 兼容端点，需可访问 Google'
+  },
+  {
+    id: 'qwen',
+    label: '阿里 · qwen-vl-max',
+    baseUrl: 'https://dashscope.aliyuncs.com/compatible-mode/v1',
+    model: 'qwen-vl-max',
+    note: '国内直连，中文梗图理解好'
+  }
+]
 
 export interface ImageProfileSecret {
   provider: ImageProvider
@@ -503,6 +606,16 @@ export interface AppApi {
   importStickers(): Promise<StickerImportResult>
   renameSticker(id: string, name: string): Promise<Sticker>
   deleteSticker(id: string): Promise<{ ok: true }>
+  captionSticker(id: string): Promise<Sticker>
+  captionAllStickers(force?: boolean): Promise<StickerCaptionBatchResult>
+  updateStickerCaption(id: string, input: StickerCaptionInput): Promise<Sticker>
+  saveStickerCaptionConfig(
+    input: StickerCaptionConfigInput
+  ): Promise<StickerCaptionConfigView>
+  testStickerCaptionConnection(
+    input?: StickerCaptionConfigInput
+  ): Promise<{ ok: boolean; message: string }>
+  onStickerCaptionProgress(cb: (payload: StickerCaptionProgress) => void): () => void
   listConversations(): Promise<ConversationSummary[]>
   getConversation(id: string): Promise<Conversation>
   createConversation(profileId: string, personaId?: string | null): Promise<Conversation>

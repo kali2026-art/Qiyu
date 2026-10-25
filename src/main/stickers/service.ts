@@ -1,7 +1,12 @@
 import { randomUUID } from 'node:crypto'
 import { copyFile, rename, rm, stat } from 'node:fs/promises'
 import { basename, extname, join } from 'node:path'
-import type { Sticker, StickerImportResult } from '../../shared/types'
+import type {
+  Sticker,
+  StickerCaption,
+  StickerCaptionInput,
+  StickerImportResult
+} from '../../shared/types'
 import {
   STICKER_IMPORT_MAX_BYTES,
   STICKER_NAME_MAX
@@ -12,9 +17,23 @@ import { BUILTIN_STICKERS } from './builtin'
 const ALLOWED_EXTENSIONS = new Set(['.png', '.jpg', '.jpeg', '.gif', '.webp'])
 const INVALID_NAME = /[[\]\r\n]/
 
+function withCaption(sticker: Sticker, caption: StickerCaption): Sticker {
+  return {
+    ...sticker,
+    description: caption.description,
+    emotion: [...caption.emotion],
+    scene: caption.scene,
+    captionedAt: caption.captionedAt
+  }
+}
+
 export interface StickerConfig {
   getStickers(): Sticker[]
   saveStickers(stickers: Sticker[]): Promise<void>
+  getStickerCaptions(): Record<string, StickerCaption>
+  getStickerCaption(id: string): StickerCaption | null
+  saveStickerCaption(id: string, caption: StickerCaption): Promise<void>
+  deleteStickerCaption(id: string): Promise<void>
 }
 
 export class StickerService {
@@ -27,7 +46,11 @@ export class StickerService {
   ) {}
 
   list(): Sticker[] {
-    return [...BUILTIN_STICKERS, ...this.config.getStickers()]
+    const captions = this.config.getStickerCaptions()
+    return [...BUILTIN_STICKERS, ...this.config.getStickers()].map((sticker) => {
+      const caption = captions[sticker.id]
+      return caption ? withCaption(sticker, caption) : { ...sticker }
+    })
   }
 
   resolve(id: string): Sticker | null {
@@ -38,6 +61,25 @@ export class StickerService {
     return sticker.source === 'builtin'
       ? join(this.builtinDir, sticker.file)
       : join(this.userDir, sticker.file)
+  }
+
+  hasCaption(id: string): boolean {
+    return this.config.getStickerCaption(id) !== null
+  }
+
+  async saveCaption(id: string, input: StickerCaptionInput): Promise<Sticker> {
+    const sticker = this.resolve(id)
+    if (!sticker) throw new Error('表情包不存在')
+    const caption: StickerCaption = {
+      description: input.description,
+      emotion: [...input.emotion],
+      scene: input.scene,
+      captionedAt: Date.now()
+    }
+    await this.queue.run('stickers', () =>
+      this.config.saveStickerCaption(id, caption)
+    )
+    return withCaption(sticker, caption)
   }
 
   async import(files: string[]): Promise<StickerImportResult> {
@@ -114,6 +156,7 @@ export class StickerService {
       await this.config.saveStickers(
         this.config.getStickers().filter((item) => item.id !== id)
       )
+      await this.config.deleteStickerCaption(id)
       await rm(this.resolveFile(sticker), { force: true })
     })
   }

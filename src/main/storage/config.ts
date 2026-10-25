@@ -16,6 +16,11 @@ import type {
   QqConfig,
   QqConfigInput,
   Sticker,
+  StickerCaption,
+  StickerCaptionConfig,
+  StickerCaptionConfigInput,
+  StickerCaptionConfigView,
+  StickerCaptionSecret,
   WallpaperAsset,
   WallpaperConfig,
   WallpaperPosition,
@@ -24,6 +29,7 @@ import type {
 } from '../../shared/types'
 import {
   DEFAULT_QQ_CONFIG,
+  DEFAULT_STICKER_CAPTION_CONFIG,
   DEFAULT_WALLPAPER_SETTINGS,
   WALLPAPER_BLUR_MAX,
   WALLPAPER_POSITIONS,
@@ -65,6 +71,8 @@ function defaultConfig(): AppConfig {
     activeImageProfileId: null,
     personas: [],
     stickers: [],
+    stickerCaption: { ...DEFAULT_STICKER_CAPTION_CONFIG },
+    stickerCaptions: {},
     sidebarCollapsed: false,
     wallpaper: {
       defaultSelection: null,
@@ -160,6 +168,46 @@ function normalizeQqConfig(raw: unknown, personaIds: string[]): QqConfig {
   }
 }
 
+function normalizeStickerCaptionConfig(raw: unknown): StickerCaptionConfig {
+  const value = (raw && typeof raw === 'object' ? raw : {}) as Partial<StickerCaptionConfig>
+  const baseUrl =
+    typeof value.baseUrl === 'string' && /^https?:\/\//i.test(value.baseUrl.trim())
+      ? value.baseUrl.trim().replace(/\/+$/, '')
+      : DEFAULT_STICKER_CAPTION_CONFIG.baseUrl
+  const model =
+    typeof value.model === 'string' && value.model.trim()
+      ? value.model.trim()
+      : DEFAULT_STICKER_CAPTION_CONFIG.model
+  return {
+    enabled: value.enabled !== false,
+    baseUrl,
+    model,
+    apiKeyEnc:
+      typeof value.apiKeyEnc === 'string' && value.apiKeyEnc
+        ? value.apiKeyEnc
+        : undefined
+  }
+}
+
+function normalizeStickerCaptions(raw: unknown): Record<string, StickerCaption> {
+  if (!raw || typeof raw !== 'object') return {}
+  const result: Record<string, StickerCaption> = {}
+  for (const [id, item] of Object.entries(raw as Record<string, unknown>)) {
+    if (!id || !item || typeof item !== 'object') continue
+    const caption = item as Partial<StickerCaption>
+    if (typeof caption.description !== 'string') continue
+    result[id] = {
+      description: caption.description,
+      emotion: Array.isArray(caption.emotion)
+        ? caption.emotion.filter((entry): entry is string => typeof entry === 'string')
+        : [],
+      scene: typeof caption.scene === 'string' ? caption.scene : '',
+      captionedAt: typeof caption.captionedAt === 'number' ? caption.captionedAt : 0
+    }
+  }
+  return result
+}
+
 function normalizeConfig(raw: unknown): AppConfig {
   const base = defaultConfig()
   if (!raw || typeof raw !== 'object') return base
@@ -195,6 +243,8 @@ function normalizeConfig(raw: unknown): AppConfig {
     activeImageProfileId,
     personas,
     stickers: Array.isArray(data.stickers) ? data.stickers : [],
+    stickerCaption: normalizeStickerCaptionConfig(data.stickerCaption),
+    stickerCaptions: normalizeStickerCaptions(data.stickerCaptions),
     sidebarCollapsed: data.sidebarCollapsed === true,
     wallpaper: normalizeWallpaperConfig(data.wallpaper),
     qq: normalizeQqConfig(
@@ -242,7 +292,8 @@ export class ConfigStore {
       profiles: this.config.profiles.map((profile) => this.toView(profile)),
       imageProfiles: this.config.imageProfiles.map((profile) =>
         this.toImageView(profile)
-      )
+      ),
+      stickerCaption: this.getStickerCaptionView()
     }
   }
 
@@ -454,6 +505,94 @@ export class ConfigStore {
   async saveStickers(stickers: Sticker[]): Promise<void> {
     this.config.stickers = stickers.map((sticker) => ({ ...sticker }))
     await this.persist()
+  }
+
+  getStickerCaptions(): Record<string, StickerCaption> {
+    return Object.fromEntries(
+      Object.entries(this.config.stickerCaptions).map(([id, caption]) => [
+        id,
+        { ...caption, emotion: [...caption.emotion] }
+      ])
+    )
+  }
+
+  getStickerCaption(id: string): StickerCaption | null {
+    const caption = this.config.stickerCaptions[id]
+    return caption ? { ...caption, emotion: [...caption.emotion] } : null
+  }
+
+  async saveStickerCaption(id: string, caption: StickerCaption): Promise<void> {
+    this.config.stickerCaptions[id] = {
+      ...caption,
+      emotion: [...caption.emotion]
+    }
+    await this.persist()
+  }
+
+  async deleteStickerCaption(id: string): Promise<void> {
+    if (!(id in this.config.stickerCaptions)) return
+    delete this.config.stickerCaptions[id]
+    await this.persist()
+  }
+
+  getStickerCaptionConfig(): StickerCaptionConfig {
+    return { ...this.config.stickerCaption }
+  }
+
+  getStickerCaptionSecret(): StickerCaptionSecret | null {
+    const config = this.config.stickerCaption
+    if (!config.apiKeyEnc) return null
+    try {
+      return {
+        baseUrl: config.baseUrl,
+        model: config.model,
+        apiKey: this.safeStorage.decryptString(
+          Buffer.from(config.apiKeyEnc, 'base64')
+        )
+      }
+    } catch {
+      return null
+    }
+  }
+
+  getStickerCaptionView(): StickerCaptionConfigView {
+    const config = this.config.stickerCaption
+    return {
+      enabled: config.enabled,
+      baseUrl: config.baseUrl,
+      model: config.model,
+      apiKeyMasked: this.mask(config.apiKeyEnc),
+      configured: !!config.apiKeyEnc
+    }
+  }
+
+  async saveStickerCaptionConfig(
+    input: StickerCaptionConfigInput
+  ): Promise<StickerCaptionConfigView> {
+    const baseUrl = input.baseUrl.trim().replace(/\/+$/, '')
+    if (!/^https?:\/\//i.test(baseUrl)) {
+      throw new Error('请填写正确的视觉模型 Base URL')
+    }
+    const model = input.model.trim()
+    if (!model) throw new Error('请填写视觉模型 ID')
+
+    const apiKey = (input.apiKey ?? '').trim()
+    let apiKeyEnc = this.config.stickerCaption.apiKeyEnc
+    if (apiKey) {
+      if (!this.safeStorage.isEncryptionAvailable()) {
+        throw new Error('当前系统不支持安全存储，无法保存密钥')
+      }
+      apiKeyEnc = this.safeStorage.encryptString(apiKey).toString('base64')
+    }
+
+    this.config.stickerCaption = {
+      enabled: input.enabled,
+      baseUrl,
+      model,
+      apiKeyEnc
+    }
+    await this.persist()
+    return this.getStickerCaptionView()
   }
 
   getWallpaperConfig(): WallpaperConfig {

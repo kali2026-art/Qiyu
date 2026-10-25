@@ -125,6 +125,9 @@ function createApi() {
       failed: 0
     })),
     onQqStatus: vi.fn((_callback: (payload: unknown) => void) => () => {}),
+    onStickerCaptionProgress: vi.fn(
+      (_callback: (payload: unknown) => void) => () => {}
+    ),
     onConversationsChanged: vi.fn((_callback: () => void) => () => {})
   }
 }
