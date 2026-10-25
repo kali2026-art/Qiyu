@@ -493,30 +493,37 @@ export const STICKER_CAPTION_MAX_EMOTIONS = 3
 export const STICKER_CAPTION_TEXT_MAX = 60
 export const DEFAULT_STICKER_CAPTION_CONFIG: StickerCaptionConfig = {
   enabled: true,
-  baseUrl: 'https://api.openai.com/v1',
-  model: 'gpt-4o'
+  baseUrl: 'https://dashscope.aliyuncs.com/compatible-mode/v1',
+  model: 'qwen3-vl-plus'
 }
 export const STICKER_CAPTION_PRESETS: StickerCaptionPreset[] = [
   {
-    id: 'openai',
-    label: 'OpenAI · GPT-4o',
-    baseUrl: 'https://api.openai.com/v1',
-    model: 'gpt-4o',
-    note: '识别最稳，需可访问 OpenAI'
-  },
-  {
-    id: 'gemini',
-    label: 'Google · Gemini 2.5 Pro',
-    baseUrl: 'https://generativelanguage.googleapis.com/v1beta/openai',
-    model: 'gemini-2.5-pro',
-    note: '走 OpenAI 兼容端点，需可访问 Google'
-  },
-  {
     id: 'qwen',
-    label: '阿里 · qwen-vl-max',
+    label: '阿里云百炼 · Qwen3-VL-Plus',
     baseUrl: 'https://dashscope.aliyuncs.com/compatible-mode/v1',
-    model: 'qwen-vl-max',
-    note: '国内直连，中文梗图理解好'
+    model: 'qwen3-vl-plus',
+    note: '国内直连，中文梗图理解好，Key 在百炼控制台申请'
+  },
+  {
+    id: 'zhipu',
+    label: '智谱 · GLM-4.6V',
+    baseUrl: 'https://open.bigmodel.cn/api/paas/v4',
+    model: 'glm-4.6v',
+    note: '国内直连，Key 在 bigmodel.cn 申请'
+  },
+  {
+    id: 'doubao',
+    label: '火山方舟 · 豆包 Seed 2.1 Pro',
+    baseUrl: 'https://ark.cn-beijing.volces.com/api/v3',
+    model: 'doubao-seed-2-1-pro-260915',
+    note: '国内直连，需先在方舟控制台开通模型'
+  },
+  {
+    id: 'kimi',
+    label: '月之暗面 · Kimi K3',
+    baseUrl: 'https://api.moonshot.cn/v1',
+    model: 'kimi-k3',
+    note: '国内直连，支持图片输入，Key 在 Kimi 开放平台申请'
   }
 ]
 

@@ -168,6 +168,15 @@ function normalizeQqConfig(raw: unknown, personaIds: string[]): QqConfig {
   }
 }
 
+/** 旧版内置的境外默认值，未填 Key 时迁移到国内默认模型 */
+const LEGACY_CAPTION_DEFAULTS: Array<{ baseUrl: string; model: string }> = [
+  { baseUrl: 'https://api.openai.com/v1', model: 'gpt-4o' },
+  {
+    baseUrl: 'https://generativelanguage.googleapis.com/v1beta/openai',
+    model: 'gemini-2.5-pro'
+  }
+]
+
 function normalizeStickerCaptionConfig(raw: unknown): StickerCaptionConfig {
   const value = (raw && typeof raw === 'object' ? raw : {}) as Partial<StickerCaptionConfig>
   const baseUrl =
@@ -178,14 +187,18 @@ function normalizeStickerCaptionConfig(raw: unknown): StickerCaptionConfig {
     typeof value.model === 'string' && value.model.trim()
       ? value.model.trim()
       : DEFAULT_STICKER_CAPTION_CONFIG.model
+  const apiKeyEnc =
+    typeof value.apiKeyEnc === 'string' && value.apiKeyEnc ? value.apiKeyEnc : undefined
+  const legacyDefault =
+    !apiKeyEnc &&
+    LEGACY_CAPTION_DEFAULTS.some(
+      (item) => item.baseUrl === baseUrl && item.model === model
+    )
   return {
     enabled: value.enabled !== false,
-    baseUrl,
-    model,
-    apiKeyEnc:
-      typeof value.apiKeyEnc === 'string' && value.apiKeyEnc
-        ? value.apiKeyEnc
-        : undefined
+    baseUrl: legacyDefault ? DEFAULT_STICKER_CAPTION_CONFIG.baseUrl : baseUrl,
+    model: legacyDefault ? DEFAULT_STICKER_CAPTION_CONFIG.model : model,
+    apiKeyEnc
   }
 }
 

@@ -19,8 +19,8 @@ const EMPTY: StickerImportResult = { imported: [], errors: [] }
 
 const CAPTION_CONFIG: StickerCaptionConfigView = {
   enabled: true,
-  baseUrl: 'https://api.openai.com/v1',
-  model: 'gpt-4o',
+  baseUrl: 'https://dashscope.aliyuncs.com/compatible-mode/v1',
+  model: 'qwen3-vl-plus',
   apiKeyMasked: '',
   configured: false
 }

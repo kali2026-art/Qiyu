@@ -151,6 +151,51 @@ describe('ConfigStore', () => {
     const reloaded = await createStore()
     expect(reloaded.getConfig().sidebarCollapsed).toBe(true)
   })
+
+  it('未填 Key 的旧版境外默认模型迁移到国内默认模型', async () => {
+    await writeFile(
+      join(dir, 'config.json'),
+      JSON.stringify({
+        version: 1,
+        stickerCaption: {
+          enabled: true,
+          baseUrl: 'https://api.openai.com/v1',
+          model: 'gpt-4o'
+        }
+      }),
+      'utf8'
+    )
+
+    const store = await createStore()
+
+    expect(store.getStickerCaptionConfig()).toMatchObject({
+      baseUrl: 'https://dashscope.aliyuncs.com/compatible-mode/v1',
+      model: 'qwen3-vl-plus'
+    })
+  })
+
+  it('已填 Key 时保留用户配置的模型', async () => {
+    await writeFile(
+      join(dir, 'config.json'),
+      JSON.stringify({
+        version: 1,
+        stickerCaption: {
+          enabled: true,
+          baseUrl: 'https://api.openai.com/v1',
+          model: 'gpt-4o',
+          apiKeyEnc: 'enc:sk-test'
+        }
+      }),
+      'utf8'
+    )
+
+    const store = await createStore()
+
+    expect(store.getStickerCaptionConfig()).toMatchObject({
+      baseUrl: 'https://api.openai.com/v1',
+      model: 'gpt-4o'
+    })
+  })
 })
 
 describe('maskApiKey', () => {

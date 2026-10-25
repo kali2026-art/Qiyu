@@ -124,6 +124,7 @@ export default function StickersTab({
       (preset) =>
         preset.baseUrl === normalizeBaseUrl(baseUrl) && preset.model === model.trim()
     )?.id ?? ''
+  const presetNote = STICKER_CAPTION_PRESETS.find((preset) => preset.id === presetId)?.note
 
   const captionRunning =
     captionProgress !== null && captionProgress.done < captionProgress.total
@@ -543,6 +544,9 @@ export default function StickersTab({
                 </option>
               ))}
             </select>
+            {presetNote && (
+              <span className="mt-1 block text-[11px] text-ink-tertiary">{presetNote}</span>
+            )}
           </label>
 
           <label className="mt-2 block text-[11px] text-ink-secondary">
@@ -550,7 +554,7 @@ export default function StickersTab({
             <input
               value={baseUrl}
               onChange={(event) => setBaseUrl(event.target.value)}
-              placeholder="https://api.openai.com/v1"
+              placeholder="https://dashscope.aliyuncs.com/compatible-mode/v1"
               className={`${FIELD_CLASS} mt-1 !py-1 !text-xs`}
             />
           </label>
@@ -560,7 +564,7 @@ export default function StickersTab({
             <input
               value={model}
               onChange={(event) => setModel(event.target.value)}
-              placeholder="gpt-4o"
+              placeholder="qwen3-vl-plus"
               className={`${FIELD_CLASS} mt-1 !py-1 !text-xs`}
             />
           </label>
