@@ -91,6 +91,7 @@ export interface ChatState {
   init: () => Promise<void>
   reloadConfig: () => Promise<void>
   reloadConversations: () => Promise<void>
+  reloadCurrentConversation: () => Promise<void>
   createConversation: () => Promise<void>
   selectConversation: (id: string) => Promise<void>
   renameConversation: (id: string, title: string) => Promise<void>
@@ -381,8 +382,11 @@ export const useChatStore = create<ChatState>((set, get) => ({
 
     window.api.onQqStatus((status) => set({ qqStatus: status }))
 
+    // QQ 等外部通道写入会话后，列表与当前打开的会话都要跟着刷新
     window.api.onConversationsChanged(() => {
-      void get().reloadConversations()
+      void get()
+        .reloadConversations()
+        .then(() => get().reloadCurrentConversation())
     })
 
     await get().reloadConfig()
@@ -411,6 +415,27 @@ export const useChatStore = create<ChatState>((set, get) => ({
   reloadConversations: async () => {
     const conversations = await window.api.listConversations()
     set({ conversations })
+  },
+
+  // 外部通道（如 QQ）在后台追加消息后，重新拉取当前会话内容
+  reloadCurrentConversation: async () => {
+    const current = get().current
+    if (!current) return
+
+    const conversation = await window.api.getConversation(current.id)
+    // 拉取期间用户可能已切换会话，避免覆盖
+    if (get().current?.id !== conversation.id) return
+
+    const stream = get().streams[conversation.id]
+    set({
+      current: stream
+        ? patchMessage(conversation, stream.messageId, (message) => ({
+            ...message,
+            content: stream.content,
+            status: 'streaming'
+          }))
+        : conversation
+    })
   },
 
   createConversation: async () => {
