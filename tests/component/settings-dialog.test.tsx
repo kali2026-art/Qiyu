@@ -101,8 +101,15 @@ function setup(overrides: Partial<ComponentProps<typeof SettingsDialog>> = {}) {
     wallpaperSettings: DEFAULT_WALLPAPER_SETTINGS,
     wallpaperDefault: null,
     wallpaperConversation: null,
+    wallpaperUsage: {},
     hasConversation: true,
     onImportWallpapers: vi.fn().mockResolvedValue({ imported: [], errors: [] }),
+    onRenameWallpaper: vi.fn().mockResolvedValue({
+      id: 'w1',
+      name: '暖色',
+      file: 'a.png',
+      createdAt: 1
+    }),
     onDeleteWallpaper: vi.fn().mockResolvedValue(undefined),
     onApplyConversationWallpaper: vi.fn().mockResolvedValue(undefined),
     onSetDefaultWallpaper: vi.fn().mockResolvedValue(undefined),

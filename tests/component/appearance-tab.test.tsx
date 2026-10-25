@@ -20,8 +20,10 @@ function setup(overrides: Partial<React.ComponentProps<typeof AppearanceTab>> = 
     settings: DEFAULT_WALLPAPER_SETTINGS,
     defaultSelection: null,
     conversationSelection: null,
+    usage: {},
     hasConversation: true,
     onImport: vi.fn().mockResolvedValue(EMPTY),
+    onRename: vi.fn().mockResolvedValue(assets[0]),
     onDelete: vi.fn().mockResolvedValue(undefined),
     onApplyToConversation: vi.fn().mockResolvedValue(undefined),
     onSetDefault: vi.fn().mockResolvedValue(undefined),
@@ -160,6 +162,46 @@ describe('AppearanceTab', () => {
   it('空壁纸库展示占位文案', () => {
     setup({ assets: [] })
     expect(screen.getByText('还没有导入壁纸')).not.toBeNull()
+  })
+
+  it('展示壁纸被引用次数', () => {
+    setup({ usage: { 'asset-1': 2 } })
+
+    expect(screen.getByText('被 2 处使用')).not.toBeNull()
+    expect(screen.getAllByText(/处使用/)).toHaveLength(1)
+  })
+
+  it('重命名壁纸后提示新名称', async () => {
+    const user = userEvent.setup()
+    const props = setup({
+      onRename: vi
+        .fn()
+        .mockResolvedValue({ id: 'asset-1', name: '新暖色', file: 'a.png', createdAt: 1 })
+    })
+
+    await user.click(screen.getByRole('button', { name: '改名 暖色' }))
+    const input = screen.getByLabelText('壁纸名称 暖色')
+    await user.clear(input)
+    await user.type(input, '新暖色')
+    await user.click(screen.getByRole('button', { name: '保存' }))
+
+    await waitFor(() => expect(props.onRename).toHaveBeenCalledWith('asset-1', '新暖色'))
+    const status = await screen.findByRole('status')
+    expect(status.textContent).toContain('已把壁纸重命名为「新暖色」')
+  })
+
+  it('重命名失败时就地提示错误', async () => {
+    const user = userEvent.setup()
+    const props = setup({
+      onRename: vi.fn().mockRejectedValue(new Error('名称不能为空'))
+    })
+
+    await user.click(screen.getByRole('button', { name: '改名 暖色' }))
+    await user.click(screen.getByRole('button', { name: '保存' }))
+
+    await waitFor(() => expect(props.onRename).toHaveBeenCalledWith('asset-1', '暖色'))
+    const status = await screen.findByRole('status')
+    expect(status.textContent).toContain('名称不能为空')
   })
 
   it('调整模糊、填充与焦点时回传参数', async () => {

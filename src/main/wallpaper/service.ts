@@ -107,6 +107,34 @@ export class WallpaperService {
     return { imported, errors }
   }
 
+  async rename(id: string, name: string): Promise<WallpaperAsset> {
+    return this.queue.run('wallpapers', async () => {
+      const asset = this.resolve(id)
+      if (!asset) throw new Error('壁纸不存在')
+
+      const cleaned = this.truncate(this.sanitizeName(name))
+      if (!cleaned) throw new Error('名称不能为空')
+
+      const next: WallpaperAsset = {
+        ...asset,
+        name: this.uniqueName(cleaned, id)
+      }
+      await this.config.saveWallpaperAssets(
+        this.list().map((item) => (item.id === id ? next : item))
+      )
+      return next
+    })
+  }
+
+  async usage(): Promise<Record<string, number>> {
+    const entries = await Promise.all(
+      this.list().map(
+        async (asset) => [asset.id, await this.countUsage(asset.id)] as const
+      )
+    )
+    return Object.fromEntries(entries)
+  }
+
   async delete(id: string): Promise<void> {
     await this.queue.run('wallpapers', async () => {
       const asset = this.resolve(id)
@@ -134,15 +162,22 @@ export class WallpaperService {
   private deriveName(fileName: string): string {
     const extension = extname(fileName)
     const base = fileName.slice(0, fileName.length - extension.length)
-    const cleaned = base
+    return this.truncate(this.sanitizeName(base) || '壁纸')
+  }
+
+  private sanitizeName(value: string): string {
+    return value
       .replace(/[[\]\r\n]/g, '')
       .replace(/\s+/g, ' ')
       .trim()
-    return this.truncate(cleaned || '壁纸')
   }
 
-  private uniqueName(base: string): string {
-    const taken = new Set(this.list().map((asset) => asset.name.toLowerCase()))
+  private uniqueName(base: string, excludeId?: string): string {
+    const taken = new Set(
+      this.list()
+        .filter((asset) => asset.id !== excludeId)
+        .map((asset) => asset.name.toLowerCase())
+    )
     if (!taken.has(base.toLowerCase())) return base
 
     for (let index = 2; index < 1000; index += 1) {

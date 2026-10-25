@@ -1,6 +1,7 @@
-import { useState } from 'react'
+import { useState, type FormEvent } from 'react'
 import {
   WALLPAPER_BLUR_MAX,
+  WALLPAPER_NAME_MAX,
   WALLPAPER_POSITIONS,
   WALLPAPER_SCRIM_MAX,
   WALLPAPER_SCRIM_MIN
@@ -25,8 +26,10 @@ export interface AppearanceTabProps {
   settings: WallpaperSettings
   defaultSelection: WallpaperSelection | null
   conversationSelection: WallpaperSelection | null
+  usage: Record<string, number>
   hasConversation: boolean
   onImport: () => Promise<WallpaperImportResult>
+  onRename: (id: string, name: string) => Promise<WallpaperAsset>
   onDelete: (id: string) => Promise<void>
   onApplyToConversation: (selection: WallpaperSelection | null) => Promise<void>
   onSetDefault: (selection: WallpaperSelection | null) => Promise<void>
@@ -62,8 +65,10 @@ export default function AppearanceTab({
   settings,
   defaultSelection,
   conversationSelection,
+  usage,
   hasConversation,
   onImport,
+  onRename,
   onDelete,
   onApplyToConversation,
   onSetDefault,
@@ -76,6 +81,9 @@ export default function AppearanceTab({
   const [notice, setNotice] = useState<Notice | null>(null)
   const [busy, setBusy] = useState(false)
   const [confirmingId, setConfirmingId] = useState<string | null>(null)
+  const [renamingId, setRenamingId] = useState<string | null>(null)
+  const [draftName, setDraftName] = useState('')
+  const [renameError, setRenameError] = useState<string | null>(null)
 
   const activeSelection =
     scope === 'conversation' ? conversationSelection : defaultSelection
@@ -143,6 +151,31 @@ export default function AppearanceTab({
       setNotice({ tone: 'ok', lines: [`已删除壁纸「${asset.name}」`] })
     } catch (error) {
       setNotice({ tone: 'error', lines: [messageOf(error)] })
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  function startRename(asset: WallpaperAsset): void {
+    setRenamingId(asset.id)
+    setDraftName(asset.name)
+    setRenameError(null)
+    setNotice(null)
+    setConfirmingId(null)
+  }
+
+  async function submitRename(event: FormEvent): Promise<void> {
+    event.preventDefault()
+    if (!renamingId || busy) return
+
+    setBusy(true)
+    setRenameError(null)
+    try {
+      const updated = await onRename(renamingId, draftName)
+      setRenamingId(null)
+      setNotice({ tone: 'ok', lines: [`已把壁纸重命名为「${updated.name}」`] })
+    } catch (error) {
+      setRenameError(messageOf(error))
     } finally {
       setBusy(false)
     }
@@ -299,7 +332,7 @@ export default function AppearanceTab({
               还没有导入壁纸
             </p>
           ) : (
-            <ul className="mt-2 grid grid-cols-3 gap-2">
+            <ul className="mt-2 grid grid-cols-2 gap-2">
               {assets.map((asset) => {
                 const selected = sameSelection(activeSelection, {
                   source: 'file',
@@ -309,8 +342,60 @@ export default function AppearanceTab({
                   { source: 'file', ref: asset.id },
                   assets
                 )
+                const used = usage[asset.id] ?? 0
+                const thumbStyle = {
+                  backgroundImage: preview?.background,
+                  backgroundSize: 'cover',
+                  backgroundPosition: 'center'
+                }
+
+                if (renamingId === asset.id) {
+                  return (
+                    <li key={asset.id} className="glass-soft rounded-xl p-2">
+                      <div
+                        aria-hidden="true"
+                        className="h-[72px] w-full rounded-lg border border-line"
+                        style={thumbStyle}
+                      />
+                      <form
+                        onSubmit={(event) => void submitRename(event)}
+                        className="mt-1.5"
+                      >
+                        <input
+                          aria-label={`壁纸名称 ${asset.name}`}
+                          value={draftName}
+                          maxLength={WALLPAPER_NAME_MAX}
+                          onChange={(event) => setDraftName(event.target.value)}
+                          className="glass-field w-full rounded-lg px-2 py-1 text-xs outline-none"
+                        />
+                        {renameError && (
+                          <p role="status" className="mt-1 text-xs text-danger">
+                            {renameError}
+                          </p>
+                        )}
+                        <div className="mt-1 flex justify-end gap-1">
+                          <button
+                            type="submit"
+                            disabled={busy}
+                            className="rounded px-2 py-0.5 text-xs text-accent hover:bg-accent-soft disabled:opacity-50"
+                          >
+                            保存
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setRenamingId(null)}
+                            className="rounded px-2 py-0.5 text-xs text-ink-secondary hover:text-ink"
+                          >
+                            取消
+                          </button>
+                        </div>
+                      </form>
+                    </li>
+                  )
+                }
+
                 return (
-                  <li key={asset.id} className="group relative">
+                  <li key={asset.id} className="glass-soft rounded-xl p-2">
                     <button
                       type="button"
                       aria-pressed={selected}
@@ -319,16 +404,13 @@ export default function AppearanceTab({
                       onClick={() =>
                         void handleApply({ source: 'file', ref: asset.id })
                       }
-                      className={tileClass(selected)}
-                      style={{
-                        backgroundImage: preview?.background,
-                        backgroundSize: 'cover',
-                        backgroundPosition: 'center'
-                      }}
+                      className={`relative block h-[72px] w-full overflow-hidden rounded-lg border transition-shadow ${
+                        selected
+                          ? 'border-[rgba(192,112,76,0.7)] shadow-[var(--nm-in-xs)]'
+                          : 'border-line hover:border-[rgba(192,112,76,0.35)]'
+                      }`}
+                      style={thumbStyle}
                     >
-                      <span className="absolute bottom-1 left-1.5 max-w-[calc(100%-12px)] truncate rounded bg-[rgba(255,248,243,0.82)] px-1.5 py-0.5 text-[10px] text-ink-secondary">
-                        {asset.name}
-                      </span>
                       {selected && (
                         <span
                           aria-hidden="true"
@@ -338,26 +420,60 @@ export default function AppearanceTab({
                         </span>
                       )}
                     </button>
-                    <div className="absolute inset-x-0 top-0 flex justify-end p-1 opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100">
-                      {confirmingId === asset.id ? (
-                        <button
-                          type="button"
-                          disabled={busy}
-                          onClick={() => void handleDelete(asset)}
-                          className="rounded bg-[rgba(163,59,43,0.92)] px-1.5 py-0.5 text-[10px] text-[#fff8f3] disabled:opacity-50"
+                    <div className="mt-1.5 flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <p
+                          className="truncate text-xs text-ink-secondary"
+                          title={asset.name}
                         >
-                          确认删除
-                        </button>
-                      ) : (
-                        <button
-                          type="button"
-                          aria-label={`删除 ${asset.name}`}
-                          onClick={() => setConfirmingId(asset.id)}
-                          className="rounded bg-[rgba(255,248,243,0.88)] px-1.5 py-0.5 text-[10px] text-danger"
-                        >
-                          删除
-                        </button>
-                      )}
+                          {asset.name}
+                        </p>
+                        {used > 0 && (
+                          <p className="text-[10px] text-ink-tertiary">
+                            被 {used} 处使用
+                          </p>
+                        )}
+                      </div>
+                      <div className="flex shrink-0 items-center gap-1">
+                        {confirmingId === asset.id ? (
+                          <>
+                            <button
+                              type="button"
+                              disabled={busy}
+                              onClick={() => void handleDelete(asset)}
+                              className="rounded px-1.5 py-0.5 text-xs text-danger hover:bg-accent-soft disabled:opacity-50"
+                            >
+                              确认删除
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setConfirmingId(null)}
+                              className="rounded px-1.5 py-0.5 text-xs text-ink-secondary hover:text-ink"
+                            >
+                              取消
+                            </button>
+                          </>
+                        ) : (
+                          <>
+                            <button
+                              type="button"
+                              aria-label={`改名 ${asset.name}`}
+                              onClick={() => startRename(asset)}
+                              className="rounded px-1.5 py-0.5 text-xs text-ink-secondary hover:text-ink"
+                            >
+                              改名
+                            </button>
+                            <button
+                              type="button"
+                              aria-label={`删除 ${asset.name}`}
+                              onClick={() => setConfirmingId(asset.id)}
+                              className="rounded px-1.5 py-0.5 text-xs text-danger hover:bg-accent-soft"
+                            >
+                              删除
+                            </button>
+                          </>
+                        )}
+                      </div>
                     </div>
                   </li>
                 )

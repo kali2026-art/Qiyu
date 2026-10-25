@@ -114,6 +114,13 @@ export default function App(): JSX.Element {
                 onChangePersona={(id) => void store.setPersona(id)}
                 onOpenSettings={store.openSettings}
                 onOpenAppearance={store.openAppearanceSettings}
+                wallpapers={store.config?.wallpaper.assets ?? []}
+                wallpaperSelection={wallpaperSelection}
+                hasConversation={Boolean(current)}
+                onApplyWallpaper={async (selection) => {
+                  if (current) await store.applyConversationWallpaper(selection)
+                  else await store.setDefaultWallpaper(selection)
+                }}
                 memoryCount={store.memory?.items.length ?? 0}
                 memoryDisabled={!current}
                 onOpenMemory={store.openMemory}
@@ -202,8 +209,10 @@ export default function App(): JSX.Element {
           wallpaperSettings={wallpaperSettings}
           wallpaperDefault={store.config?.wallpaper.defaultSelection ?? null}
           wallpaperConversation={current?.wallpaper ?? null}
+          wallpaperUsage={store.wallpaperUsage}
           hasConversation={Boolean(current)}
           onImportWallpapers={store.importWallpapers}
+          onRenameWallpaper={store.renameWallpaper}
           onDeleteWallpaper={store.deleteWallpaper}
           onApplyConversationWallpaper={store.applyConversationWallpaper}
           onSetDefaultWallpaper={store.setDefaultWallpaper}

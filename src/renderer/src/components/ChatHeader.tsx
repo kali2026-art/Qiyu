@@ -1,6 +1,7 @@
 import type { Ref } from 'react'
-import type { ModelProfileView, Persona } from '@shared/types'
+import type { ModelProfileView, Persona, WallpaperAsset, WallpaperSelection } from '@shared/types'
 import GlassSelect from './GlassSelect'
+import WallpaperMenu from './WallpaperMenu'
 
 export interface ChatHeaderProps {
   collapsed: boolean
@@ -14,6 +15,10 @@ export interface ChatHeaderProps {
   onChangePersona: (id: string | null) => void
   onOpenSettings: () => void
   onOpenAppearance: () => void
+  wallpapers: WallpaperAsset[]
+  wallpaperSelection: WallpaperSelection | null
+  hasConversation: boolean
+  onApplyWallpaper: (selection: WallpaperSelection | null) => Promise<void>
   memoryCount: number
   memoryDisabled: boolean
   onOpenMemory: () => void
@@ -32,6 +37,10 @@ export default function ChatHeader({
   onChangePersona,
   onOpenSettings,
   onOpenAppearance,
+  wallpapers,
+  wallpaperSelection,
+  hasConversation,
+  onApplyWallpaper,
   memoryCount,
   memoryDisabled,
   onOpenMemory,
@@ -83,14 +92,13 @@ export default function ChatHeader({
         记忆 {memoryCount}
       </button>
 
-      <button
-        type="button"
-        aria-label="更换壁纸"
-        onClick={onOpenAppearance}
-        className="glass-field interactive rounded-[11px] px-2.5 py-1 text-xs text-ink-secondary hover:text-ink"
-      >
-        壁纸
-      </button>
+      <WallpaperMenu
+        assets={wallpapers}
+        selection={wallpaperSelection}
+        hasConversation={hasConversation}
+        onApply={onApplyWallpaper}
+        onOpenAppearance={onOpenAppearance}
+      />
 
       {profiles.length === 0 ? (
         <button

@@ -232,4 +232,56 @@ describe('WallpaperService', () => {
     expect(service.resolveFileById(asset.id)).toBe(join(userDir, asset.file))
     expect(service.resolveFileById('missing')).toBeNull()
   })
+
+  it('重命名时压缩空白并保留文件信息', async () => {
+    const asset = await importOne('暖色.png')
+
+    const updated = await service.rename(asset.id, '  海边  日落  ')
+
+    expect(updated.name).toBe('海边 日落')
+    expect(updated.file).toBe(asset.file)
+    expect(updated.createdAt).toBe(asset.createdAt)
+    expect(service.resolve(asset.id)?.name).toBe('海边 日落')
+  })
+
+  it('重命名时去掉方括号与换行并截断过长名称', async () => {
+    const asset = await importOne('暖色.png')
+
+    expect((await service.rename(asset.id, '[新]\n名字')).name).toBe('新名字')
+    const long = await service.rename(
+      asset.id,
+      '一二三四五六七八九十一二三四五六七八九十一二三四五六七八九十'
+    )
+    expect(Array.from(long.name)).toHaveLength(WALLPAPER_NAME_MAX)
+  })
+
+  it('重命名保持原名不追加序号，重名时追加序号', async () => {
+    const first = await importOne('暖色.png')
+    const second = await importOne('海边.png')
+
+    expect((await service.rename(first.id, '暖色')).name).toBe('暖色')
+    expect((await service.rename(second.id, '暖色')).name).toBe('暖色2')
+  })
+
+  it('重命名拒绝空名称', async () => {
+    const asset = await importOne('暖色.png')
+
+    await expect(service.rename(asset.id, '   ')).rejects.toThrow('名称不能为空')
+  })
+
+  it('重命名不存在的壁纸时报错', async () => {
+    await expect(service.rename('missing', '名字')).rejects.toThrow('壁纸不存在')
+  })
+
+  it('usage 汇总默认选择与会话引用', async () => {
+    const first = await importOne('暖色.png')
+    const second = await importOne('海边.png')
+    config.defaultSelection = { source: 'file', ref: first.id }
+    repo.counts.set(second.id, 2)
+
+    await expect(service.usage()).resolves.toEqual({
+      [first.id]: 1,
+      [second.id]: 2
+    })
+  })
 })

@@ -38,6 +38,10 @@ describe('ChatHeader 人格下拉', () => {
         onChangePersona={vi.fn()}
         onOpenSettings={vi.fn()}
         onOpenAppearance={vi.fn()}
+        wallpapers={[]}
+        wallpaperSelection={null}
+        hasConversation
+        onApplyWallpaper={vi.fn()}
         memoryCount={0}
         memoryDisabled={false}
         onOpenMemory={vi.fn()}
@@ -71,6 +75,10 @@ describe('ChatHeader 人格下拉', () => {
         onChangePersona={onChangePersona}
         onOpenSettings={vi.fn()}
         onOpenAppearance={vi.fn()}
+        wallpapers={[]}
+        wallpaperSelection={null}
+        hasConversation
+        onApplyWallpaper={vi.fn()}
         memoryCount={0}
         memoryDisabled={false}
         onOpenMemory={vi.fn()}
@@ -101,6 +109,10 @@ describe('ChatHeader 人格下拉', () => {
         onChangePersona={vi.fn()}
         onOpenSettings={vi.fn()}
         onOpenAppearance={vi.fn()}
+        wallpapers={[]}
+        wallpaperSelection={null}
+        hasConversation
+        onApplyWallpaper={vi.fn()}
         memoryCount={0}
         memoryDisabled={false}
         onOpenMemory={vi.fn()}

@@ -76,7 +76,10 @@ const api: AppApi = {
   revealImage: (conversationId: string, file: string) =>
     ipcRenderer.invoke('image:reveal', { conversationId, file }),
   importWallpapers: () => ipcRenderer.invoke('wallpaper:import'),
+  renameWallpaper: (id, name) =>
+    ipcRenderer.invoke('wallpaper:rename', { id, name }),
   deleteWallpaper: (id) => ipcRenderer.invoke('wallpaper:delete', { id }),
+  getWallpaperUsage: () => ipcRenderer.invoke('wallpaper:usage'),
   setDefaultWallpaper: (selection) =>
     ipcRenderer.invoke('wallpaper:setDefault', { selection }),
   setConversationWallpaper: (id, selection) =>

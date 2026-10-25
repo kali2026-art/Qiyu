@@ -266,12 +266,30 @@ body {
   filter: blur(var(--wp-blur, 6px));
   transform: scale(1.03);
   will-change: filter;
+  animation: wallpaper-in 0.55s var(--ease-soft) both;
+}
+
+/* 切换壁纸时柔和淡入，避免整块画面硬切 */
+@keyframes wallpaper-in {
+  from {
+    opacity: 0;
+    filter: blur(calc(var(--wp-blur, 6px) + 12px));
+  }
+  to {
+    opacity: 1;
+  }
 }
 
 .wallpaper-scrim {
   position: absolute;
   inset: 0;
-  background: rgba(243, 233, 220, var(--wp-scrim, 0.28));
+  background:
+    radial-gradient(
+      126% 96% at 50% 42%,
+      rgba(243, 233, 220, 0) 54%,
+      rgba(58, 35, 24, 0.14) 100%
+    ),
+    rgba(243, 233, 220, var(--wp-scrim, 0.28));
   pointer-events: none;
 }
 

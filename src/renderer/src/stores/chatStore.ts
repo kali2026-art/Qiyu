@@ -18,6 +18,7 @@ import type {
   PersonaInput,
   Sticker,
   StickerImportResult,
+  WallpaperAsset,
   WallpaperImportResult,
   WallpaperSelection,
   WallpaperSettings
@@ -82,6 +83,7 @@ export interface ChatState {
   diaries: DiaryEntry[]
   diaryLoading: boolean
   diaryError: string | null
+  wallpaperUsage: Record<string, number>
   init: () => Promise<void>
   reloadConfig: () => Promise<void>
   reloadConversations: () => Promise<void>
@@ -132,7 +134,9 @@ export interface ChatState {
   renameSticker: (id: string, name: string) => Promise<Sticker>
   deleteSticker: (id: string) => Promise<void>
   importWallpapers: () => Promise<WallpaperImportResult>
+  renameWallpaper: (id: string, name: string) => Promise<WallpaperAsset>
   deleteWallpaper: (id: string) => Promise<void>
+  refreshWallpaperUsage: () => Promise<void>
   applyConversationWallpaper: (selection: WallpaperSelection | null) => Promise<void>
   setDefaultWallpaper: (selection: WallpaperSelection | null) => Promise<void>
   changeWallpaperSettings: (patch: Partial<WallpaperSettings>) => void
@@ -221,6 +225,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
   diaries: [],
   diaryLoading: false,
   diaryError: null,
+  wallpaperUsage: {},
 
   init: async () => {
     if (get().initialized) return
@@ -829,12 +834,25 @@ export const useChatStore = create<ChatState>((set, get) => ({
   importWallpapers: async () => {
     const result = await window.api.importWallpapers()
     if (result.imported.length > 0) await get().reloadConfig()
+    await get().refreshWallpaperUsage()
     return result
+  },
+
+  renameWallpaper: async (id, name) => {
+    const asset = await window.api.renameWallpaper(id, name)
+    await get().reloadConfig()
+    return asset
   },
 
   deleteWallpaper: async (id) => {
     await window.api.deleteWallpaper(id)
     await get().reloadConfig()
+    await get().refreshWallpaperUsage()
+  },
+
+  refreshWallpaperUsage: async () => {
+    const usage = await window.api.getWallpaperUsage()
+    set({ wallpaperUsage: usage })
   },
 
   applyConversationWallpaper: async (selection) => {
@@ -850,6 +868,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
       else delete next.wallpaper
       return { current: next }
     })
+    await get().refreshWallpaperUsage()
   },
 
   setDefaultWallpaper: async (selection) => {
@@ -864,6 +883,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
           }
         : {}
     )
+    await get().refreshWallpaperUsage()
   },
 
   changeWallpaperSettings: (patch) => {
@@ -883,8 +903,10 @@ export const useChatStore = create<ChatState>((set, get) => ({
 
   setDraft: (draft) => set({ draft }),
   openSettings: () => set({ settingsOpen: true, settingsTab: 'models' }),
-  openAppearanceSettings: () =>
-    set({ settingsOpen: true, settingsTab: 'appearance' }),
+  openAppearanceSettings: () => {
+    set({ settingsOpen: true, settingsTab: 'appearance' })
+    void get().refreshWallpaperUsage()
+  },
   closeSettings: () => set({ settingsOpen: false }),
 
   sendMessage: async (content) => {

@@ -56,8 +56,10 @@ export interface SettingsDialogProps {
   wallpaperSettings: WallpaperSettings
   wallpaperDefault: WallpaperSelection | null
   wallpaperConversation: WallpaperSelection | null
+  wallpaperUsage: Record<string, number>
   hasConversation: boolean
   onImportWallpapers: () => Promise<WallpaperImportResult>
+  onRenameWallpaper: (id: string, name: string) => Promise<WallpaperAsset>
   onDeleteWallpaper: (id: string) => Promise<void>
   onApplyConversationWallpaper: (
     selection: WallpaperSelection | null
@@ -106,8 +108,10 @@ export default function SettingsDialog({
   wallpaperSettings,
   wallpaperDefault,
   wallpaperConversation,
+  wallpaperUsage,
   hasConversation,
   onImportWallpapers,
+  onRenameWallpaper,
   onDeleteWallpaper,
   onApplyConversationWallpaper,
   onSetDefaultWallpaper,
@@ -244,8 +248,10 @@ export default function SettingsDialog({
             settings={wallpaperSettings}
             defaultSelection={wallpaperDefault}
             conversationSelection={wallpaperConversation}
+            usage={wallpaperUsage}
             hasConversation={hasConversation}
             onImport={onImportWallpapers}
+            onRename={onRenameWallpaper}
             onDelete={onDeleteWallpaper}
             onApplyToConversation={onApplyConversationWallpaper}
             onSetDefault={onSetDefaultWallpaper}

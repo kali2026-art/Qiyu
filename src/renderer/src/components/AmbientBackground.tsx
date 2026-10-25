@@ -18,6 +18,7 @@ export default function AmbientBackground({
       {wallpaper && (
         <div className="wallpaper-layer">
           <div
+            key={wallpaper.background}
             className="wallpaper-media"
             style={{
               backgroundImage: wallpaper.background,

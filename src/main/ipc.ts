@@ -309,6 +309,14 @@ export function registerIpc(deps: IpcDeps): void {
     return wallpaperService.import(result.filePaths)
   })
 
+  ipcMain.handle(
+    'wallpaper:rename',
+    (_event, { id, name }: { id: string; name: string }) =>
+      wallpaperService.rename(id, name)
+  )
+
+  ipcMain.handle('wallpaper:usage', () => wallpaperService.usage())
+
   ipcMain.handle('wallpaper:delete', async (_event, { id }: { id: string }) => {
     await wallpaperService.delete(id)
     return { ok: true }

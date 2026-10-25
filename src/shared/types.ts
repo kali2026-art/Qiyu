@@ -525,7 +525,9 @@ export interface AppApi {
   onDiaryUpdated(cb: (payload: DiaryUpdatedPayload) => void): () => void
   revealImage(conversationId: string, file: string): Promise<{ ok: true }>
   importWallpapers(): Promise<WallpaperImportResult>
+  renameWallpaper(id: string, name: string): Promise<WallpaperAsset>
   deleteWallpaper(id: string): Promise<{ ok: true }>
+  getWallpaperUsage(): Promise<Record<string, number>>
   setDefaultWallpaper(selection: WallpaperSelection | null): Promise<{ ok: true }>
   setConversationWallpaper(
     id: string,

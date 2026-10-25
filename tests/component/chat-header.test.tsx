@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { render, screen } from '@testing-library/react'
+import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 import ChatHeader from '@renderer/components/ChatHeader'
@@ -37,6 +37,10 @@ function setup(overrides: Partial<React.ComponentProps<typeof ChatHeader>> = {})
     onChangePersona: vi.fn(),
     onOpenSettings: vi.fn(),
     onOpenAppearance: vi.fn(),
+    wallpapers: [],
+    wallpaperSelection: null,
+    hasConversation: true,
+    onApplyWallpaper: vi.fn().mockResolvedValue(undefined),
     memoryCount: 0,
     memoryDisabled: false,
     onOpenMemory: vi.fn(),
@@ -91,5 +95,31 @@ describe('ChatHeader', () => {
 
     await user.click(button)
     expect(props.onOpenMemory).toHaveBeenCalledTimes(1)
+  })
+
+  it('壁纸菜单可一键切换并跟随默认', async () => {
+    const user = userEvent.setup()
+    const props = setup({
+      wallpapers: [{ id: 'w1', name: '海边', file: 'a.png', createdAt: 1 }],
+      wallpaperSelection: { source: 'file', ref: 'w1' }
+    })
+
+    await user.click(screen.getByRole('button', { name: '更换壁纸' }))
+    expect(screen.getByRole('menuitemradio', { name: '海边' }).getAttribute('aria-checked')).toBe(
+      'true'
+    )
+
+    await user.click(screen.getByRole('menuitemradio', { name: '跟随全局默认' }))
+    await waitFor(() => expect(props.onApplyWallpaper).toHaveBeenCalledWith(null))
+  })
+
+  it('壁纸菜单可打开外观设置', async () => {
+    const user = userEvent.setup()
+    const props = setup()
+
+    await user.click(screen.getByRole('button', { name: '更换壁纸' }))
+    await user.click(screen.getByRole('menuitem', { name: /打开外观设置/ }))
+
+    expect(props.onOpenAppearance).toHaveBeenCalledTimes(1)
   })
 })
