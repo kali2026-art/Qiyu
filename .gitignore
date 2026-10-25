@@ -6,3 +6,4 @@ playwright-report/
 *.log
 *.tsbuildinfo
 .tmp/
+ui-preview.html
