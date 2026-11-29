@@ -6,6 +6,7 @@ import type {
   ModelProfileView,
   Persona,
   PersonaInput,
+  PersonaVoice,
   QqConfig,
   QqConfigInput,
   QqStatus,
@@ -16,6 +17,8 @@ import type {
   StickerCaptionInput,
   StickerCaptionProgress,
   StickerImportResult,
+  VoiceConfigInput,
+  VoiceConfigView,
   WallpaperAsset,
   WallpaperImportResult,
   WallpaperSelection,
@@ -28,6 +31,7 @@ import ModelsTab from './settings/ModelsTab'
 import PersonasTab from './settings/PersonasTab'
 import QqTab from './settings/QqTab'
 import StickersTab from './settings/StickersTab'
+import VoiceTab from './settings/VoiceTab'
 
 export interface SettingsDialogProps {
   profiles: ModelProfileView[]
@@ -55,11 +59,22 @@ export interface SettingsDialogProps {
   onSavePersona: (input: PersonaInput) => Promise<Persona>
   onDeletePersona: (id: string) => Promise<void>
   onDuplicatePersona: (id: string) => Promise<Persona>
+  onSavePersonaVoice: (personaId: string, input: PersonaVoice) => Promise<Persona>
+
+  voiceConfig: VoiceConfigView
+  onSaveVoiceConfig: (input: VoiceConfigInput) => Promise<VoiceConfigView>
+  onTestVoice: (
+    input?: VoiceConfigInput
+  ) => Promise<{ ok: boolean; message: string; sampleUrl?: string }>
+  onPreviewVoice: (
+    input: PersonaVoice
+  ) => Promise<{ ok: boolean; message: string; sampleUrl?: string }>
 
   stickers: Sticker[]
   stickerCaption: StickerCaptionConfigView
   stickerCaptionProgress: StickerCaptionProgress | null
   onImportStickers: () => Promise<StickerImportResult>
+  onImportStickersFolder: () => Promise<StickerImportResult>
   onRenameSticker: (id: string, name: string) => Promise<Sticker>
   onDeleteSticker: (id: string) => Promise<void>
   onCaptionSticker: (id: string) => Promise<Sticker>
@@ -106,6 +121,7 @@ const TABS: { id: TabId; label: string }[] = [
   { id: 'image', label: '生图服务' },
   { id: 'personas', label: '预设人格' },
   { id: 'stickers', label: '表情包' },
+  { id: 'voice', label: '语音朗读' },
   { id: 'appearance', label: '外观壁纸' },
   { id: 'qq', label: 'QQ 接入' }
 ]
@@ -128,10 +144,16 @@ export default function SettingsDialog({
   onSavePersona,
   onDeletePersona,
   onDuplicatePersona,
+  onSavePersonaVoice,
+  voiceConfig,
+  onSaveVoiceConfig,
+  onTestVoice,
+  onPreviewVoice,
   stickers,
   stickerCaption,
   stickerCaptionProgress,
   onImportStickers,
+  onImportStickersFolder,
   onRenameSticker,
   onDeleteSticker,
   onCaptionSticker,
@@ -268,6 +290,10 @@ export default function SettingsDialog({
             onSave={onSavePersona}
             onDelete={onDeletePersona}
             onDuplicate={onDuplicatePersona}
+            onSaveVoice={onSavePersonaVoice}
+            onPreviewVoice={onPreviewVoice}
+            voiceModel={voiceConfig.model}
+            voiceReady={voiceConfig.enabled && voiceConfig.configured}
           />
         )}
 
@@ -277,6 +303,7 @@ export default function SettingsDialog({
             captionConfig={stickerCaption}
             captionProgress={stickerCaptionProgress}
             onImport={onImportStickers}
+            onImportFolder={onImportStickersFolder}
             onRename={onRenameSticker}
             onDelete={onDeleteSticker}
             onCaption={onCaptionSticker}
@@ -284,6 +311,14 @@ export default function SettingsDialog({
             onUpdateCaption={onUpdateStickerCaption}
             onSaveCaptionConfig={onSaveStickerCaptionConfig}
             onTestCaption={onTestStickerCaption}
+          />
+        )}
+
+        {activeTab === 'voice' && (
+          <VoiceTab
+            config={voiceConfig}
+            onSave={onSaveVoiceConfig}
+            onTest={onTestVoice}
           />
         )}
 

@@ -25,6 +25,9 @@
     "tests/component/**/*.tsx",
     "tests/unit/chat-store-image.test.ts",
     "tests/unit/chat-store-memory.test.ts",
-    "tests/unit/wallpaper-resolve.test.ts"
+    "tests/unit/wallpaper-resolve.test.ts",
+    "tests/unit/memory-graph-filter.test.ts",
+    "tests/unit/memory-graph-demo.test.ts",
+    "tests/unit/graph-motion.test.ts"
   ]
 }

@@ -101,6 +101,7 @@ function createApi() {
     updateMemory: vi.fn(async () => ({ ok: true as const })),
     deleteMemory: vi.fn(async () => ({ ok: true as const })),
     clearMemory: vi.fn(async () => ({ ok: true as const })),
+    setConversationProfile: vi.fn(async (_id: string, _profileId: string) => ({ ok: true as const })),
     setConversationPersona: vi.fn(
       async (_id: string, _personaId: string | null) => conversation()
     ),
@@ -330,5 +331,58 @@ describe('saveMemoryFromMessage', () => {
     expect(await state().saveMemoryFromMessage('a1')).toBe('这条消息没有可保存的文字')
     expect(await state().saveMemoryFromMessage('a2')).toBe('这条消息没有可保存的文字')
     expect(api.addMemory).not.toHaveBeenCalled()
+  })
+})
+
+
+describe('conversation selection ordering', () => {
+  it('keeps the latest selection when older requests finish later', async () => {
+    let resolveA!: (value: Conversation) => void
+    const a = new Promise<Conversation>(resolve => { resolveA = resolve })
+    window.api.getConversation = vi.fn((id: string) => id === 'a' ? a : Promise.resolve(conversation({ id })))
+    useChatStore.setState({ current: null })
+    const first = useChatStore.getState().selectConversation('a')
+    await useChatStore.getState().selectConversation('b')
+    resolveA(conversation({ id: 'a' }))
+    await first
+    expect(useChatStore.getState().current?.id).toBe('b')
+  })
+
+  it('cancels a pending selection when the current conversation is selected again', async () => {
+    let resolve!: (value: Conversation) => void
+    window.api.getConversation = vi.fn(() => new Promise<Conversation>(done => { resolve = done }))
+    useChatStore.setState({ current: conversation({ id: 'b' }) })
+    const first = useChatStore.getState().selectConversation('a')
+    await useChatStore.getState().selectConversation('b')
+    resolve(conversation({ id: 'a' }))
+    await first
+    expect(useChatStore.getState().current?.id).toBe('b')
+  })
+})
+
+
+describe('conversation setting races', () => {
+  it('A 的人格保存返回时不覆盖当前 B 会话', async () => {
+    let finish!: (value: Conversation) => void
+    api.setConversationPersona.mockImplementationOnce(() => new Promise(resolve => { finish = resolve }))
+    const pending = state().setPersona('builtin:coder')
+    const other = conversation({ id: 'c2', personaId: 'builtin:writer' })
+    useChatStore.setState({ current: other })
+    finish(conversation({ personaId: 'builtin:coder' }))
+    await pending
+    expect(state().current).toEqual(other)
+    expect(state().conversations.find(item => item.id === 'c1')?.personaId).toBe('builtin:coder')
+  })
+
+  it('A 的模型保存返回时不覆盖当前 B 会话', async () => {
+    let finish!: (value: { ok: true }) => void
+    api.setConversationProfile.mockImplementationOnce(() => new Promise(resolve => { finish = resolve }))
+    const pending = state().setProfile('m2')
+    const other = conversation({ id: 'c2', profileId: 'm3' })
+    useChatStore.setState({ current: other })
+    finish({ ok: true })
+    await pending
+    expect(state().current).toEqual(other)
+    expect(state().conversations.find(item => item.id === 'c1')?.profileId).toBe('m2')
   })
 })

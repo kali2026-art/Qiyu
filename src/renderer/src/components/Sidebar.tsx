@@ -11,6 +11,8 @@ export interface SidebarProps {
   onDelete: (id: string) => void
   diaryOpen: boolean
   onOpenDiary: () => void
+  graphOpen: boolean
+  onOpenGraph: () => void
   onOpenSettings: () => void
 }
 
@@ -24,6 +26,8 @@ export default function Sidebar({
   onDelete,
   diaryOpen,
   onOpenDiary,
+  graphOpen,
+  onOpenGraph,
   onOpenSettings
 }: SidebarProps): JSX.Element {
   const [menuId, setMenuId] = useState<string | null>(null)
@@ -154,6 +158,19 @@ export default function Sidebar({
       </nav>
 
       <div className="mt-auto border-t border-line p-2">
+        <button
+          type="button"
+          aria-label="打开记忆图谱"
+          title="记忆图谱"
+          aria-current={graphOpen ? 'page' : undefined}
+          onClick={onOpenGraph}
+          className={`interactive flex h-9 w-full items-center justify-center gap-2 rounded-xl text-sm hover:bg-accent-soft hover:text-ink ${
+            graphOpen ? 'bg-accent-soft text-ink' : 'text-ink-secondary'
+          }`}
+        >
+          <span aria-hidden="true">◈</span>
+          {!collapsed && <span>记忆图谱</span>}
+        </button>
         <button
           type="button"
           aria-label="打开日记"

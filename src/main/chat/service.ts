@@ -8,6 +8,7 @@ export interface ChatServiceDeps {
 
 const CONNECT_TIMEOUT_MS = 30_000
 const IDLE_TIMEOUT_MS = 60_000
+const COMPLETE_TIMEOUT_MS = 120_000
 
 function chatUrl(baseUrl: string): string {
   return `${baseUrl.replace(/\/+$/, '')}/chat/completions`
@@ -16,7 +17,8 @@ function chatUrl(baseUrl: string): string {
 function headers(profile: ChatProfileSecret): Record<string, string> {
   return {
     'Content-Type': 'application/json',
-    Authorization: `Bearer ${profile.apiKey}`
+    // 本地推理服务（Ollama 等）不需要鉴权，空密钥时不带 Authorization
+    ...(profile.apiKey ? { Authorization: `Bearer ${profile.apiKey}` } : {})
   }
 }
 
@@ -97,6 +99,7 @@ export class ChatService {
       let finished = false
 
       const parser = new SseParser((data) => {
+        if (finished) return
         if (data === '[DONE]') {
           finished = true
           return
@@ -107,14 +110,20 @@ export class ChatService {
         onDelta(piece)
       })
 
-      while (true) {
-        const { done, value } = await reader.read()
-        if (done) break
-        resetIdle()
-        parser.push(decoder.decode(value, { stream: true }))
+      try {
+        while (!finished) {
+          const { done, value } = await reader.read()
+          if (done) break
+          resetIdle()
+          parser.push(decoder.decode(value, { stream: true }))
+        }
+        parser.push(decoder.decode())
+        parser.end()
+      } finally {
+        // DONE 已表示响应完整，不再等待服务端关闭连接。
+        void reader.cancel().catch(() => undefined)
+        reader.releaseLock()
       }
-      parser.push(decoder.decode())
-      parser.end()
 
       if (!finished) {
         throw new AppError('network', '连接中断，回答可能不完整')
@@ -143,6 +152,11 @@ export class ChatService {
     maxTokens?: number
   }): Promise<string> {
     const { profile, messages, signal, temperature, maxTokens } = params
+    const controller = new AbortController()
+    const onAbort = (): void => controller.abort()
+    if (signal?.aborted) controller.abort()
+    signal?.addEventListener('abort', onAbort, { once: true })
+    const timer = setTimeout(() => controller.abort(), COMPLETE_TIMEOUT_MS)
 
     try {
       const response = await this.fetchImpl(chatUrl(profile.baseUrl), {
@@ -155,7 +169,7 @@ export class ChatService {
           temperature: temperature ?? profile.temperature,
           ...(maxTokens ? { max_tokens: maxTokens } : {})
         }),
-        signal
+        signal: controller.signal
       })
 
       if (!response.ok) {
@@ -174,7 +188,16 @@ export class ChatService {
       }
       return content
     } catch (error) {
+      if (signal?.aborted) {
+        throw new AppError('aborted', errorMessage('aborted'))
+      }
+      if (controller.signal.aborted) {
+        throw new AppError('network', '连接超时，请检查网络或接口地址')
+      }
       throw mapFetchError(error)
+    } finally {
+      clearTimeout(timer)
+      signal?.removeEventListener('abort', onAbort)
     }
   }
 }

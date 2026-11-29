@@ -1,11 +1,13 @@
-import { useRef, useState, type MouseEvent } from 'react'
+import { memo, useRef, useState, type MouseEvent } from 'react'
 import type { ChatMessage, ImageAttachment } from '@shared/types'
 import { parseStickerTokens } from '@shared/sticker'
 import { useChatStore } from '@renderer/stores/chatStore'
 import Markdown from './Markdown'
 import ImageLightbox from './ImageLightbox'
+import VoiceBar from './VoiceBar'
 import { imageUrl } from '../lib/imageUrl'
 import { stickerUrl } from '../lib/stickerUrl'
+import { voiceUrl } from '../lib/voiceUrl'
 
 export interface MessageItemProps {
   message: ChatMessage
@@ -17,7 +19,7 @@ export interface MessageItemProps {
 
 const ACTION_CLASS = 'interactive rounded-lg px-1.5 py-0.5 hover:bg-accent-soft hover:text-ink'
 
-export default function MessageItem({
+function MessageItem({
   message,
   streaming,
   onRegenerate,
@@ -38,6 +40,7 @@ export default function MessageItem({
     state.current ? state.imageProgress[state.current.id] : undefined
   )
   const abortImage = useChatStore((state) => state.abortImage)
+  const voicePending = useChatStore((state) => Boolean(state.voicePending[message.id]))
 
   const progress = imageProgress?.messageId === message.id ? imageProgress : null
 
@@ -120,6 +123,26 @@ export default function MessageItem({
             </span>
           )}
 
+          {message.images && message.images.length > 0 && (
+            <div className="flex max-w-full flex-wrap justify-end gap-2">
+              {message.images.map((image) => (
+                <button
+                  key={image.id}
+                  type="button"
+                  aria-label={`查看图片 ${image.prompt || image.file}`}
+                  onClick={(event) => openPreview(event, image)}
+                  className="interactive block"
+                >
+                  <img
+                    src={imageUrl(conversationId, image)}
+                    alt={image.prompt || '发送的图片'}
+                    className="max-h-[220px] max-w-[220px] rounded-xl object-cover shadow-[var(--nm-out-sm)]"
+                  />
+                </button>
+              ))}
+            </div>
+          )}
+
           {editing ? (
             <div className="glass-strong w-[420px] max-w-full rounded-2xl p-2">
               <textarea
@@ -147,11 +170,11 @@ export default function MessageItem({
                 </button>
               </div>
             </div>
-          ) : (
+          ) : message.content.trim() ? (
             <div className="bubble-user whitespace-pre-wrap break-words rounded-2xl rounded-br-md px-4 py-2.5 text-sm leading-7">
               {message.content}
             </div>
-          )}
+          ) : null}
 
           {!editing && message.status !== 'streaming' && (
             <div className="flex gap-1 text-xs text-ink-tertiary opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100">
@@ -188,6 +211,10 @@ export default function MessageItem({
             <span role="status" className="text-xs text-ink-secondary">
               {memoryNotice}
             </span>
+          )}
+
+          {preview && (
+            <ImageLightbox src={preview.src} alt={preview.alt} onClose={closePreview} />
           )}
         </div>
       </article>
@@ -294,7 +321,7 @@ export default function MessageItem({
             </button>
             <button
               type="button"
-              onClick={() => void copyText(image.prompt, 'prompt')}
+              onClick={() => void copyText(image.prompt ?? '', 'prompt')}
               aria-label="复制提示词"
               className={ACTION_CLASS}
             >
@@ -395,6 +422,16 @@ export default function MessageItem({
         )
       )}
 
+      {message.voice ? (
+        <div className="mt-1">
+          <VoiceBar src={voiceUrl(message.voice.file)} duration={message.voice.duration} />
+        </div>
+      ) : voicePending ? (
+        <div className="mt-1">
+          <VoiceBar pending />
+        </div>
+      ) : null}
+
       {streaming && (
         <span data-testid="stream-cursor" aria-hidden="true" className="stream-cursor" />
       )}
@@ -454,3 +491,5 @@ export default function MessageItem({
     </article>
   )
 }
+
+export default memo(MessageItem)

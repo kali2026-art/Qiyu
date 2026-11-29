@@ -9,7 +9,7 @@ import type { StickerService } from '../../src/main/stickers/service'
 import type { ConfigStore } from '../../src/main/storage/config'
 import type { ConversationRepo } from '../../src/main/storage/conversations'
 import type { Sticker } from '../../src/shared/types'
-import { DEFAULT_QQ_CONFIG } from '../../src/shared/types'
+import { DEFAULT_QQ_CONFIG, DEFAULT_VOICE_CONFIG } from '../../src/shared/types'
 
 let dir: string
 let fetchMock: Mock<(url: string, init: { body?: string }) => Promise<unknown>>
@@ -72,7 +72,8 @@ function makeHarness(result: TurnResult) {
       activeProfileId: 'profile-1',
       qq: { ...DEFAULT_QQ_CONFIG }
     }),
-    getQqConfig: () => ({ ...DEFAULT_QQ_CONFIG })
+    getQqConfig: () => ({ ...DEFAULT_QQ_CONFIG }),
+    getVoiceConfig: () => ({ ...DEFAULT_VOICE_CONFIG })
   } as unknown as ConfigStore
   const emit = vi.fn()
   const deps: QqServiceDeps = {
@@ -81,6 +82,8 @@ function makeHarness(result: TurnResult) {
     repo,
     turnService,
     stickerService,
+    voiceService: { isReady: () => false } as unknown as QqServiceDeps['voiceService'],
+    voiceDir: join(dir, 'voice'),
     emit
   }
 
@@ -313,7 +316,8 @@ describe('QqService.handleEvent', () => {
           activeProfileId: null,
           qq: { ...DEFAULT_QQ_CONFIG }
         }),
-        getQqConfig: () => ({ ...DEFAULT_QQ_CONFIG })
+        getQqConfig: () => ({ ...DEFAULT_QQ_CONFIG }),
+        getVoiceConfig: () => ({ ...DEFAULT_VOICE_CONFIG })
       } as unknown as ConfigStore,
       repo: {
         create: harness.create,
@@ -322,6 +326,8 @@ describe('QqService.handleEvent', () => {
       } as unknown as ConversationRepo,
       turnService: { start: harness.start } as unknown as TurnService,
       stickerService: harness.stickerService,
+      voiceService: { isReady: () => false } as unknown as QqServiceDeps['voiceService'],
+      voiceDir: join(dir, 'voice'),
       emit: harness.emit
     })
 

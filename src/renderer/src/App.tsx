@@ -2,9 +2,10 @@ import { useEffect, useRef } from 'react'
 import {
   DEFAULT_QQ_CONFIG,
   DEFAULT_STICKER_CAPTION_CONFIG,
+  DEFAULT_VOICE_CONFIG,
   DEFAULT_WALLPAPER_SETTINGS
 } from '@shared/types'
-import type { StickerCaptionConfigView } from '@shared/types'
+import type { StickerCaptionConfigView, VoiceConfigView } from '@shared/types'
 import AmbientBackground from './components/AmbientBackground'
 import ChatHeader from './components/ChatHeader'
 import Composer from './components/Composer'
@@ -15,6 +16,7 @@ import MessageList from './components/MessageList'
 import SettingsDialog from './components/SettingsDialog'
 import Sidebar from './components/Sidebar'
 import TitleBar from './components/TitleBar'
+import MemoryGraphView from './components/graph/MemoryGraphView'
 import {
   effectiveWallpaperSelection,
   resolveWallpaper
@@ -25,6 +27,16 @@ const FALLBACK_CAPTION_VIEW: StickerCaptionConfigView = {
   enabled: DEFAULT_STICKER_CAPTION_CONFIG.enabled,
   baseUrl: DEFAULT_STICKER_CAPTION_CONFIG.baseUrl,
   model: DEFAULT_STICKER_CAPTION_CONFIG.model,
+  apiKeyMasked: '',
+  configured: false
+}
+
+const FALLBACK_VOICE_VIEW: VoiceConfigView = {
+  enabled: DEFAULT_VOICE_CONFIG.enabled,
+  baseUrl: DEFAULT_VOICE_CONFIG.baseUrl,
+  model: DEFAULT_VOICE_CONFIG.model,
+  qqEnabled: DEFAULT_VOICE_CONFIG.qqEnabled,
+  maxChars: DEFAULT_VOICE_CONFIG.maxChars,
   apiKeyMasked: '',
   configured: false
 }
@@ -68,6 +80,11 @@ export default function App(): JSX.Element {
     store.imageMode === 'image'
       ? Boolean(store.activeImageProfile)
       : Boolean(store.activeProfile)
+  // 对话可能单独指定模型，图片开关以当前对话实际使用的配置为准
+  const conversationProfile =
+    (current
+      ? profiles.find((profile) => profile.id === current.profileId)
+      : null) ?? store.activeProfile
 
   if (!window.api) {
     return (
@@ -96,11 +113,15 @@ export default function App(): JSX.Element {
           onDelete={(id) => void store.deleteConversation(id)}
           diaryOpen={store.diaryOpen}
           onOpenDiary={store.openDiary}
+          graphOpen={store.graphOpen}
+          onOpenGraph={store.openGraph}
           onOpenSettings={store.openSettings}
         />
 
         <div className="glass glass-veil glass-sheen relative z-10 flex min-w-0 flex-1 flex-col overflow-hidden rounded-[30px]">
-          {store.diaryOpen ? (
+          {store.graphOpen ? (
+            <MemoryGraphView onClose={store.closeGraph} />
+          ) : store.diaryOpen ? (
             <DiaryView
               personas={personas}
               personaId={store.diaryPersonaId}
@@ -145,8 +166,8 @@ export default function App(): JSX.Element {
                   <MessageList
                     messages={current.messages}
                     streamingMessageId={store.streams[current.id]?.messageId ?? null}
-                    onRegenerate={(id) => void store.regenerate(id)}
-                    onEditAndResend={(id, content) => void store.editAndResend(id, content)}
+                    onRegenerate={store.regenerate}
+                    onEditAndResend={store.editAndResend}
                     onSaveMemory={store.saveMemoryFromMessage}
                   />
                 ) : (
@@ -166,10 +187,15 @@ export default function App(): JSX.Element {
                 mode={store.imageMode}
                 imageProfileName={store.activeImageProfile?.name ?? null}
                 stickers={store.stickers}
+                conversationId={store.current?.id}
+                images={store.draftImages}
+                imagesEnabled={Boolean(conversationProfile?.vision)}
                 onChange={store.setDraft}
                 onSend={() => void store.sendMessage(store.draft)}
                 onStop={() => void store.stopGenerating()}
                 onSendSticker={(sticker) => void store.sendSticker(sticker)}
+                onPickImages={() => void store.pickDraftImages()}
+                onRemoveImage={store.removeDraftImage}
                 onModeChange={store.setImageMode}
                 onOpenSettings={store.openSettings}
               />
@@ -214,10 +240,16 @@ export default function App(): JSX.Element {
           onSavePersona={store.savePersona}
           onDeletePersona={store.deletePersona}
           onDuplicatePersona={store.duplicatePersona}
+          onSavePersonaVoice={store.savePersonaVoice}
+          voiceConfig={store.config?.voice ?? FALLBACK_VOICE_VIEW}
+          onSaveVoiceConfig={store.saveVoiceConfig}
+          onTestVoice={store.testVoice}
+          onPreviewVoice={store.previewVoice}
           stickers={store.stickers}
           stickerCaption={store.config?.stickerCaption ?? FALLBACK_CAPTION_VIEW}
           stickerCaptionProgress={store.captionProgress}
           onImportStickers={store.importStickers}
+          onImportStickersFolder={store.importStickerFolder}
           onRenameSticker={store.renameSticker}
           onDeleteSticker={store.deleteSticker}
           onCaptionSticker={store.captionSticker}

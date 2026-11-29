@@ -17,6 +17,7 @@ import type {
 import { MEMORY_LIMITS } from '../../shared/types'
 import {
   DEFAULT_MEMORY_META,
+  memoryMetaOf,
   resolveMemoryCategory,
   type MemoryDomainId,
   type MemorySubcategoryId
@@ -28,6 +29,8 @@ import {
   fullLayerMessage,
   isValidConversationId,
   memoryContentError,
+  memoryRetention,
+  normalizeEmotionName,
   normalizeMemoryContent,
   normalizeTriggers
 } from '../../shared/memory'
@@ -117,6 +120,15 @@ export interface NoteActiveRecallInput {
   conversationId: string
   personaId: string | null
   turn: number
+  /** 本轮真正被主动回忆起来的条目 */
+  itemId?: string
+}
+
+export interface NoteRecallInput {
+  conversationId: string
+  personaId: string | null
+  /** 本轮真正注入到上下文里的条目 */
+  itemIds: string[]
 }
 
 export interface ArchiveSnapshotEntry {
@@ -152,11 +164,41 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
+function sameStringList(
+  left: string[] | undefined,
+  right: string[] | undefined
+): boolean {
+  const a = left ?? []
+  const b = right ?? []
+  if (a.length !== b.length) return false
+  return a.every((value, index) => value === b[index])
+}
+
+function uniqueStringList(
+  value: unknown,
+  accept: (id: string) => boolean
+): string[] {
+  if (!Array.isArray(value)) return []
+  const result: string[] = []
+  const seen = new Set<string>()
+  for (const entry of value) {
+    if (typeof entry !== 'string' || !entry) continue
+    if (!accept(entry) || seen.has(entry)) continue
+    seen.add(entry)
+    result.push(entry)
+  }
+  return result
+}
+
 function optionalMeta(raw: Record<string, unknown>): Partial<MemoryItem> {
   const weight = clampMemoryNumber(raw.weight, 0, 20)
   const confidence = clampMemoryNumber(raw.confidence, 0, 1)
   const selfRelevance = clampMemoryNumber(raw.selfRelevance, 0, 1)
   const emotionalIntensity = clampMemoryNumber(raw.emotionalIntensity, 0, 1)
+  const dominantEmotion = normalizeEmotionName(raw.dominantEmotion)
+  const recallCount = nonNegativeInt(raw.recallCount)
+  const detailRetention = clampMemoryNumber(raw.detailRetention, 0, 100)
+  const lastRecalledAt = nonNegativeInt(raw.lastRecalledAt)
   const triggers = normalizeTriggers(raw.triggers)
   const sourceTurnIndex =
     typeof raw.sourceTurnIndex === 'number' &&
@@ -179,6 +221,10 @@ function optionalMeta(raw: Record<string, unknown>): Partial<MemoryItem> {
     ...(confidence !== undefined ? { confidence } : {}),
     ...(selfRelevance !== undefined ? { selfRelevance } : {}),
     ...(emotionalIntensity !== undefined ? { emotionalIntensity } : {}),
+    ...(dominantEmotion ? { dominantEmotion } : {}),
+    ...(recallCount !== null ? { recallCount } : {}),
+    ...(detailRetention !== undefined ? { detailRetention } : {}),
+    ...(lastRecalledAt !== null ? { lastRecalledAt } : {}),
     ...(triggers ? { triggers } : {}),
     ...(sensitivity ? { sensitivity } : {}),
     ...(factLayer ? { factLayer } : {}),
@@ -207,6 +253,18 @@ function toItem(raw: unknown): MemoryItem | null {
     createdAt: typeof raw.createdAt === 'number' ? raw.createdAt : 0,
     updatedAt: typeof raw.updatedAt === 'number' ? raw.updatedAt : 0
   }
+}
+
+/** 每被想起一次，细节就回补一点；长期不用才慢慢衰减 */
+const RECALL_RETENTION_GAIN = 8
+
+function bumpRecall(item: MemoryItem, now: number): void {
+  item.recallCount = (item.recallCount ?? 0) + 1
+  item.detailRetention = Math.min(
+    100,
+    memoryRetention(item, now) + RECALL_RETENTION_GAIN
+  )
+  item.lastRecalledAt = now
 }
 
 function nonNegativeInt(value: unknown): number | null {
@@ -385,6 +443,12 @@ export class MemoryStore {
         memory.items.splice(index, 1)
       }
 
+      const category = resolveMemoryCategory(input.domain, input.subcategory)
+      const meta = category
+        ? memoryMetaOf(category.domain, category.subcategory)
+        : DEFAULT_MEMORY_META
+      const triggers = normalizeTriggers(input.triggers)
+
       const now = this.now()
       const item: MemoryItem = {
         id: this.createId(),
@@ -392,12 +456,19 @@ export class MemoryStore {
         content,
         source: 'manual',
         enabled: true,
-        weight: DEFAULT_MEMORY_META.weight,
-        confidence: 1,
-        selfRelevance: DEFAULT_MEMORY_META.selfRelevance,
+        weight: meta.weight,
+        confidence: category ? meta.confidence : 1,
+        selfRelevance: meta.selfRelevance,
+        recallCount: 0,
+        detailRetention: 100,
         createdAt: now,
         updatedAt: now
       }
+      if (category) {
+        item.domain = category.domain
+        item.subcategory = category.subcategory
+      }
+      if (triggers) item.triggers = triggers
       memory.items.push(item)
       await this.write(memory)
       return { ok: true, item }
@@ -438,10 +509,62 @@ export class MemoryStore {
         ...current,
         kind: input.item.kind,
         content,
-        enabled: input.item.enabled ?? current.enabled,
-        updatedAt:
-          contentChanged || kindChanged ? this.now() : current.updatedAt
+        enabled: input.item.enabled ?? current.enabled
       }
+
+      let metaChanged = false
+      if (
+        input.item.domain !== undefined ||
+        input.item.subcategory !== undefined
+      ) {
+        const category = resolveMemoryCategory(
+          input.item.domain !== undefined ? input.item.domain : current.domain,
+          input.item.subcategory !== undefined
+            ? input.item.subcategory
+            : current.subcategory
+        )
+        const nextDomain = category?.domain ?? null
+        const nextSubcategory = category?.subcategory ?? null
+        metaChanged =
+          nextDomain !== (current.domain ?? null) ||
+          nextSubcategory !== (current.subcategory ?? null)
+        if (category) {
+          updated.domain = category.domain
+          updated.subcategory = category.subcategory
+        } else {
+          delete updated.domain
+          delete updated.subcategory
+        }
+      }
+
+      if (input.item.triggers !== undefined) {
+        const triggers = normalizeTriggers(input.item.triggers)
+        metaChanged = metaChanged || !sameStringList(current.triggers, triggers)
+        if (triggers) updated.triggers = triggers
+        else delete updated.triggers
+      }
+
+      if (input.item.derivedFrom !== undefined) {
+        const allowed = new Set(
+          memory.items
+            .filter((item) => item.id !== current.id)
+            .map((item) => item.id)
+        )
+        const derivedFrom = uniqueStringList(
+          input.item.derivedFrom,
+          (id) => allowed.has(id)
+        )
+        metaChanged =
+          metaChanged || !sameStringList(current.derivedFrom, derivedFrom)
+        if (derivedFrom.length > 0) updated.derivedFrom = derivedFrom
+        else delete updated.derivedFrom
+      }
+
+      updated.updatedAt =
+        contentChanged || kindChanged || metaChanged
+          ? this.now()
+          : current.updatedAt
+
       if (input.item.sensitivity === 'avoid') {
         updated.sensitivity = 'avoid'
       } else if (input.item.sensitivity === 'normal') {
@@ -550,6 +673,8 @@ export class MemoryStore {
           ...(insight.emotion !== undefined
             ? { emotionalIntensity: insight.emotion }
             : {}),
+          recallCount: 0,
+          detailRetention: 100,
           ...(insight.triggers ? { triggers: insight.triggers } : {}),
           sourceTurnIndex: input.turn,
           createdAt: now,
@@ -669,6 +794,37 @@ export class MemoryStore {
       if (corrupted) return { ok: false }
 
       memory.lastActiveRecallTurn = input.turn
+      if (input.itemId) {
+        const item = memory.items.find((entry) => entry.id === input.itemId)
+        if (item) bumpRecall(item, this.now())
+      }
+      await this.write(memory)
+      return { ok: true }
+    })
+  }
+
+  /** 记录本轮真正被注入上下文、也就是「被想起」的记忆 */
+  async noteRecall(input: NoteRecallInput): Promise<{ ok: boolean }> {
+    if (input.itemIds.length === 0) return { ok: true }
+    const file = this.fileOf(input.conversationId, input.personaId)
+    return this.queue.run(file, async () => {
+      const { memory, corrupted } = await this.readAt(
+        file,
+        input.conversationId,
+        input.personaId
+      )
+      if (corrupted) return { ok: false }
+
+      const ids = new Set(input.itemIds)
+      const now = this.now()
+      let changed = false
+      for (const item of memory.items) {
+        if (!ids.has(item.id)) continue
+        bumpRecall(item, now)
+        changed = true
+      }
+      if (!changed) return { ok: true }
+
       await this.write(memory)
       return { ok: true }
     })
@@ -765,6 +921,8 @@ export class MemoryStore {
           weight: DEFAULT_MEMORY_META.weight,
           confidence: 1,
           selfRelevance: DEFAULT_MEMORY_META.selfRelevance,
+          recallCount: 0,
+          detailRetention: 100,
           createdAt: now,
           updatedAt: now
         })
@@ -822,6 +980,8 @@ export class MemoryStore {
           weight: HABIT_MEMORY_WEIGHT,
           confidence: 1,
           selfRelevance: DEFAULT_MEMORY_META.selfRelevance,
+          recallCount: 0,
+          detailRetention: 100,
           createdAt: now,
           updatedAt: now
         })

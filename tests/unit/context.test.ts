@@ -99,6 +99,91 @@ describe('buildContextMessages', () => {
     expect(result).toEqual([{ role: 'user', content: '[sticker:微笑]' }])
   })
 
+  it('历史表情标记按当前名单改写，旧名称被剔除', () => {
+    const result = buildContextMessages({
+      stickers: [{ id: 's1', name: '01-早呀', source: 'user', file: 'a.png' }],
+      messages: [
+        message('1', 'user', '你好'),
+        message('2', 'assistant', '早[sticker:早呀]呀'),
+        message('3', 'user', '嗯'),
+        message('4', 'assistant', '好[sticker:害羞]')
+      ]
+    })
+
+    expect(result).toEqual([
+      { role: 'user', content: '你好' },
+      { role: 'assistant', content: '早[sticker:01-早呀]呀' },
+      { role: 'user', content: '嗯' },
+      { role: 'assistant', content: '好' }
+    ])
+  })
+
+  it('引用已删除表情包的表情消息会被跳过', () => {
+    const result = buildContextMessages({
+      stickers: [{ id: 's1', name: '01-早呀', source: 'user', file: 'a.png' }],
+      messages: [
+        message('1', 'user', '嗨'),
+        message('2', 'user', '', {
+          kind: 'sticker',
+          sticker: { id: 'old', name: '微笑', source: 'builtin', file: 'x.png' }
+        }),
+        message('3', 'assistant', '在的')
+      ]
+    })
+
+    expect(result).toEqual([
+      { role: 'user', content: '嗨' },
+      { role: 'assistant', content: '在的' }
+    ])
+  })
+
+  it('开启图片输入时把附件拼成 image_url 分段', () => {
+    const result = buildContextMessages({
+      messages: [
+        message('1', 'user', '看看这张图', {
+          images: [{ id: 'i1', file: 'a.png', width: 1, height: 1, source: 'upload' }]
+        })
+      ],
+      imageData: new Map([['1', ['data:image/png;base64,AAA']]])
+    })
+
+    expect(result).toEqual([
+      {
+        role: 'user',
+        content: [
+          { type: 'text', text: '看看这张图' },
+          { type: 'image_url', image_url: { url: 'data:image/png;base64,AAA' } }
+        ]
+      }
+    ])
+  })
+
+  it('没有文字只有图片时仍然保留该消息', () => {
+    const result = buildContextMessages({
+      messages: [message('1', 'user', '')],
+      imageData: new Map([['1', ['data:image/jpeg;base64,BBB']]])
+    })
+
+    expect(result).toEqual([
+      {
+        role: 'user',
+        content: [{ type: 'image_url', image_url: { url: 'data:image/jpeg;base64,BBB' } }]
+      }
+    ])
+  })
+
+  it('未提供图片数据时带附件消息按纯文本处理', () => {
+    const result = buildContextMessages({
+      messages: [
+        message('1', 'user', '早', {
+          images: [{ id: 'i1', file: 'a.png', width: 1, height: 1, source: 'upload' }]
+        })
+      ]
+    })
+
+    expect(result).toEqual([{ role: 'user', content: '早' }])
+  })
+
   it('最新消息超预算时仍完整保留', () => {
     const result = buildContextMessages({
       budget: 100,

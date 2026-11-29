@@ -7,6 +7,7 @@ import {
   memoryContentError,
   memoryContentLength,
   normalizeMemoryContent,
+  projectRetention,
   truncateMemoryContent
 } from '../../src/shared/memory'
 import type { MemoryItem } from '../../src/shared/types'
@@ -76,5 +77,26 @@ describe('记忆内容规则', () => {
     expect(isValidConversationId('../etc')).toBe(false)
     expect(isValidConversationId('中文')).toBe(false)
     expect(isValidConversationId('')).toBe(false)
+  })
+})
+
+describe('时间流速投影', () => {
+  it('0 天内保持原值', () => {
+    expect(projectRetention(80, 0)).toBe(80)
+    expect(projectRetention(80, -10)).toBe(80)
+  })
+
+  it('一个半衰期折半', () => {
+    expect(projectRetention(80, 180)).toBe(40)
+  })
+
+  it('衰减到底也不低于下限', () => {
+    expect(projectRetention(60, 720)).toBe(30)
+    expect(projectRetention(30, 3600)).toBe(30)
+  })
+
+  it('越界与非法输入兜底', () => {
+    expect(projectRetention(140, 0)).toBe(100)
+    expect(projectRetention(Number.NaN, 180)).toBe(50)
   })
 })

@@ -32,6 +32,7 @@ import { cleanupStaleTmp, ensureDir } from './storage/fs'
 import { ConfigStore } from './storage/config'
 import { ConversationRepo } from './storage/conversations'
 import { StickerService } from './stickers/service'
+import { VoiceService } from './voice/service'
 import { WallpaperService, type WallpaperImageCodec } from './wallpaper/service'
 
 protocol.registerSchemesAsPrivileged([
@@ -75,10 +76,12 @@ async function bootstrap(): Promise<void> {
   const imagesDir = join(dataDir, 'images')
   const stickersDir = join(dataDir, 'stickers')
   const wallpapersDir = join(dataDir, 'wallpapers')
+  const voiceDir = join(dataDir, 'voice')
 
   await ensureDir(dataDir)
   await ensureDir(stickersDir)
   await ensureDir(wallpapersDir)
+  await ensureDir(voiceDir)
   await cleanupStaleTmp(dataDir, 24 * 60 * 60 * 1000)
 
   const configStore = new ConfigStore(dataDir, {
@@ -136,7 +139,8 @@ async function bootstrap(): Promise<void> {
     const filePath = resolveMediaPath(request.url, {
       images: imagesDir,
       stickers: stickersDir,
-      wallpapers: wallpapersDir
+      wallpapers: wallpapersDir,
+      voice: voiceDir
     })
     if (!filePath) return new Response('Not found', { status: 404 })
     try {
@@ -152,7 +156,7 @@ async function bootstrap(): Promise<void> {
         responseHeaders: {
           ...details.responseHeaders,
           'Content-Security-Policy': [
-            "default-src 'self'; connect-src 'none'; img-src 'self' data: https: media:; style-src 'self' 'unsafe-inline'; script-src 'self'"
+            "default-src 'self'; connect-src 'none'; img-src 'self' data: https: media:; media-src 'self' media:; style-src 'self' 'unsafe-inline'; script-src 'self'"
           ]
         }
       })
@@ -176,6 +180,7 @@ async function bootstrap(): Promise<void> {
   }
 
   const stickerService = new StickerService(stickersDir, configStore)
+  const voiceService = new VoiceService({ config: configStore, voiceDir })
 
   const emit = (channel: string, payload: unknown): void => {
     mainWindow?.webContents.send(channel, payload)
@@ -188,6 +193,7 @@ async function bootstrap(): Promise<void> {
     stickerService,
     memoryStore,
     diaryService,
+    imagesRoot: imagesDir,
     emit,
     onTurnComplete: (conversationId, personaId) => {
       memoryExtractor.schedule(conversationId, personaId)
@@ -200,6 +206,8 @@ async function bootstrap(): Promise<void> {
     repo,
     turnService,
     stickerService,
+    voiceService,
+    voiceDir,
     emit,
     onStatus: (status) => emit('qq:status', status),
     log: (message, error) => {
@@ -213,6 +221,7 @@ async function bootstrap(): Promise<void> {
     turnService,
     qqService,
     stickerService,
+    voiceService,
     wallpaperService,
     tintTitleBar,
     memoryStore,
@@ -227,6 +236,11 @@ async function bootstrap(): Promise<void> {
 
   // 配置启用时启动 QQ 通道；失败只记录状态，不影响主窗口使用
   void qqService.restart()
+
+  // 清理超出上限的历史语音缓存，失败只记录日志
+  void voiceService.prune().catch((error) => {
+    console.error('语音缓存清理失败', error)
+  })
 
   app.on('will-quit', () => {
     void qqService.stop(false)

@@ -44,6 +44,30 @@ describe('Composer', () => {
     expect(onSend).toHaveBeenCalledTimes(1)
   })
 
+  it('附带图片时可以不带文字发送', () => {
+    const { onSend } = setup({
+      images: [{ id: 'i1', file: 'a.png', width: 1, height: 1, source: 'upload' }]
+    })
+
+    fireEvent.keyDown(screen.getByRole('textbox', { name: '消息输入' }), { key: 'Enter' })
+
+    expect(onSend).toHaveBeenCalledTimes(1)
+  })
+
+  it('点击添加图片触发回调，未开启图片输入时按钮禁用', () => {
+    const onPickImages = vi.fn()
+    setup({ onPickImages, imagesEnabled: true })
+    fireEvent.click(screen.getByRole('button', { name: '添加图片' }))
+    expect(onPickImages).toHaveBeenCalledTimes(1)
+
+    const disabled = vi.fn()
+    setup({ onPickImages: disabled, imagesEnabled: false })
+    const buttons = screen.getAllByRole('button', { name: '添加图片' })
+    expect((buttons[1] as HTMLButtonElement).disabled).toBe(true)
+    fireEvent.click(buttons[1])
+    expect(disabled).not.toHaveBeenCalled()
+  })
+
   it('Shift+Enter 不发送', () => {
     const { onSend } = setup({ value: '你好' })
 

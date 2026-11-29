@@ -35,6 +35,14 @@ interface CompleteParams {
   maxTokens?: number
 }
 
+/** 抽取提示词始终是纯文本；content 支持图文分段后取文本部分 */
+function promptText(message: ChatRequestMessage): string {
+  if (typeof message.content === 'string') return message.content
+  return message.content
+    .map((part) => (part.type === 'text' ? part.text : ''))
+    .join('\n')
+}
+
 function message(overrides: Partial<ChatMessage>): ChatMessage {
   return {
     id: 'u1',
@@ -461,7 +469,7 @@ describe('MemoryExtractor', () => {
       )
     })
     harness.complete.mockImplementation(async (params: CompleteParams) =>
-      params.messages[0].content.includes('记忆整合')
+      promptText(params.messages[0]).includes('记忆整合')
         ? '[{"content":"用户整体偏好简洁高效的工具","triggers":["偏好"]}]'
         : '[]'
     )
@@ -489,7 +497,7 @@ describe('MemoryExtractor', () => {
     await harness.extractor.drainForTest()
 
     const consolidationCalls = harness.complete.mock.calls.filter((call) =>
-      call[0].messages[0].content.includes('记忆整合')
+      promptText(call[0].messages[0]).includes('记忆整合')
     )
     expect(consolidationCalls).toHaveLength(0)
     expect(harness.store.applyConsolidation).not.toHaveBeenCalled()
@@ -514,7 +522,7 @@ describe('MemoryExtractor', () => {
       ]
     })
     harness.complete.mockImplementation(async (params: CompleteParams) =>
-      params.messages[0].content.includes('记忆审校')
+      promptText(params.messages[0]).includes('记忆审校')
         ? '[{"pair":1,"contradictory":true}]'
         : '[]'
     )
@@ -538,7 +546,7 @@ describe('MemoryExtractor', () => {
       ]
     })
     harness.complete.mockImplementation(async (params: CompleteParams) =>
-      params.messages[0].content.includes('记忆审校')
+      promptText(params.messages[0]).includes('记忆审校')
         ? '[{"pair":1,"contradictory":false}]'
         : '[]'
     )
@@ -552,7 +560,7 @@ describe('MemoryExtractor', () => {
   it('情绪平稳时每 10 轮生成一段情节并推进游标', async () => {
     const harness = createHarness({ messages: turnsOf(10) })
     harness.complete.mockImplementation(async (params: CompleteParams) =>
-      params.messages[0].content.includes('情节回忆')
+      promptText(params.messages[0]).includes('情节回忆')
         ? '{"summary":"这十轮围绕咖啡与搬家的闲聊，用户心情平稳","emotion":0.4,"keywords":["咖啡"]}'
         : '[]'
     )
@@ -576,7 +584,7 @@ describe('MemoryExtractor', () => {
       ]
     })
     harness.complete.mockImplementation(async (params: CompleteParams) =>
-      params.messages[0].content.includes('情节回忆')
+      promptText(params.messages[0]).includes('情节回忆')
         ? '{"summary":"用户激动地分享了录取喜讯","emotion":0.9}'
         : '[]'
     )
@@ -591,7 +599,7 @@ describe('MemoryExtractor', () => {
   it('每 10 轮从新增事实中抽取实体关系三元组', async () => {
     const harness = createHarness({ messages: turnsOf(10) })
     harness.complete.mockImplementation(async (params: CompleteParams) => {
-      const prompt = params.messages[0].content
+      const prompt = promptText(params.messages[0])
       if (prompt.includes('知识图谱')) {
         return '[{"subject":"妈妈","relation":"生日是","object":"10月16日"}]'
       }

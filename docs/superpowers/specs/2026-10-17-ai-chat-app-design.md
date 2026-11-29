@@ -1,13 +1,13 @@
 # AI 聊天桌面客户端 · 设计文档
 
-- 日期：2026-10-17（2026-10-18 修订）
+- 日期：2026-10-17（2026-10-18 修订；2026-11-07 补充图片对话）
 - 状态：已确认（待评审）
-- 版本：0.4.0
+- 版本：0.4.1
 - 工作名称：AI Chat（可后续更名）
 
 ## 1. 背景与目标
 
-做一个**自己使用的 Windows 桌面 AI 聊天工具**。核心诉求是：配置任意 OpenAI 兼容接口后，获得稳定、顺手的流式对话体验；会话与密钥都留在本机。同时支持在对话中直接生成图片、用预设人格约束回答风格，并可以发送 emoji 与表情包。每个会话中的每个人格拥有独立的长期记忆，逐轮沉淀聊天中的事实、偏好与细节，换人格互不干扰。
+做一个**自己使用的 Windows 桌面 AI 聊天工具**。核心诉求是：配置任意 OpenAI 兼容接口后，获得稳定、顺手的流式对话体验；会话与密钥都留在本机。同时支持在对话中直接生成图片、附图对话（模型支持视觉时）、用预设人格约束回答风格，并可以发送 emoji 与表情包。每个会话中的每个人格拥有独立的长期记忆，逐轮沉淀聊天中的事实、偏好与细节，换人格互不干扰。
 
 成功标准：打开应用 → 配置一个模型服务 → 新建会话 → 得到逐字流式回答；重启后历史仍在；全程不需要账号、服务器或云同步。
 
@@ -27,13 +27,14 @@
 - 对话内生图：输入区「对话 / 生图」模式切换，同时支持 `/image` 斜杠命令
 - 生图服务适配：OpenAI 兼容 images 接口、SD WebUI、ComfyUI（内置固定 txt2img workflow）
 - 生成图片本地保存并在消息中展示，可打开所在文件夹
+- 图片对话：输入区可附带最多 4 张图片（可只发图），按模型配置的「支持图片输入」开关决定是否以多模态 `image_url` 分段发送
 - Markdown 渲染（GFM 表格/列表/链接）、代码块高亮与复制
 - 侧边栏可收起，状态持久化
 - 暖白纸感单主题
 
 ### 2.2 第一版不做
 
-联网搜索、文件/图片上传、语音输入、知识库/RAG、云同步、账号与计费、多窗口、系统托盘、自动更新、深色主题、对话分支树、会话全文搜索、消息虚拟滚动、独立生图页面、图生图、将图片作为视觉上下文、自定义 ComfyUI workflow 导入、批量出图、图片库管理、表情包商店与在线下载、表情包分组管理、emoji 搜索、AI 生成表情包、同一个人格跨会话共享记忆、记忆的语义检索与自动召回、记忆导入导出。
+联网搜索、非图片文件上传（PDF/文档等）、语音输入、知识库/RAG、云同步、账号与计费、多窗口、系统托盘、自动更新、深色主题、对话分支树、会话全文搜索、消息虚拟滚动、独立生图页面、图生图、图片编辑、自定义 ComfyUI workflow 导入、批量出图、图片库管理、表情包商店与在线下载、表情包分组管理、emoji 搜索、AI 生成表情包、同一个人格跨会话共享记忆、记忆的语义检索与自动召回、记忆导入导出。
 
 ## 3. 技术选型
 
@@ -47,10 +48,11 @@
 | Markdown | react-markdown + remark-gfm | 够用且可定制 |
 | 代码高亮 | Shiki | 输出质量高，按需加载语言 |
 | 存储 | 每会话一个 JSON 文件 | 自用数据量小、便于备份查看；规避 SQLite 原生模块在 Windows 的重编译风险 |
-| 图片存储 | 本地 PNG 文件 + 自定义 `media://` 协议 | 渲染进程不直接接触文件系统，CSP 可精确放行 |
+| 图片存储 | 本地图片文件（PNG / JPEG）+ 自定义 `media://` 协议 | 渲染进程不直接接触文件系统，CSP 可精确放行 |
 | 表情包存储 | 用户导入的图片文件独立存放，元数据写入 `config.json` | 与图片目录分离，删除会话不影响表情包 |
 | 记忆存储 | 每会话 × 每个人格一个 `memories/<conversationId>/<personaKey>.json` | 双键隔离，改某人格的记忆不必重写整份会话；不引入向量库与 embedding 依赖 |
-| AI 表情约定 | `[sticker:名称]` 文本标记 + 渲染层解析 | 纯文本约定，兼容所有模型，不引入多模态格式 |
+| AI 表情约定 | `[sticker:名称]` 文本标记 + 渲染层解析 | 纯文本约定，表情包不占图片额度，纯文本模型也能用 |
+| 图片对话 | OpenAI 兼容 `content` 分段 + 主进程转 base64 data URL | 与现有 chat/completions 请求同构；图片只在主进程读取，渲染进程不接触文件系统 |
 | 生图适配 | 主进程 fetch 直连三家服务 | 复用现有网络与密钥隔离，渲染进程无 CORS 问题 |
 | 测试 | Vitest + React Testing Library + Playwright（Electron） | 单元、组件、端到端分层覆盖 |
 | 打包 | electron-builder（NSIS，x64） | Windows 安装包常规方案 |
@@ -68,7 +70,8 @@
 主进程 (Node)
   ChatService        SSE 流式请求、中断、错误映射
   ImageService       生图请求、三家 provider 适配、图片落盘
-  ContextBuilder     人格注入、表情包约定、记忆注入、历史裁剪、请求组装
+  ImageUpload        图片对话导入：选择、缩放、转存会话图片目录
+  ContextBuilder     人格注入、表情包约定、记忆注入、图片分段、历史裁剪、请求组装
   ConfigStore        模型配置、生图配置、自定义人格、safeStorage 加解密
   StickerStore       内置/导入表情包、文件校验与复制
   MemoryStore        按会话 × 人格读写记忆、双层条目上限与淘汰
@@ -132,18 +135,19 @@ interface ImageAttachment {
   file: string;            // 相对 images/<conversationId>/ 的文件名
   width: number;
   height: number;
-  prompt: string;
+  prompt?: string;         // 生图产出时存在；用户上传图片为空
   negativePrompt?: string;
-  provider: ImageProvider;
+  provider?: ImageProvider;// 生图产出时存在；用户上传图片为空
   model?: string;
+  source?: 'generated' | 'upload'; // 缺省按 generated；upload 表示图片对话附件
 }
 
 interface ChatMessage {
   id: string;              // crypto.randomUUID()
   role: Role;
   kind: MessageKind;       // 默认 'text'
-  content: string;         // 图片消息中为原始提示词；表情包消息中为表情包名称
-  images?: ImageAttachment[]; // kind === 'image' 时存在，第一版固定 1 张
+  content: string;         // 图片消息中为原始提示词；表情包消息中为表情包名称；用户图片消息可为空串
+  images?: ImageAttachment[]; // kind === 'image' 时为生图产出（固定 1 张）；用户文本消息可带上传图片（≤4 张）
   sticker?: Sticker;       // kind === 'sticker' 时存在，保存发送时的名称与文件快照
   personaId?: string | null; // 仅助手消息：生成时的会话人格快照，用于记忆归属；用户消息不写
   status: MessageStatus;
@@ -159,6 +163,15 @@ interface Conversation {
   profileId: string;       // 当前会话使用的模型配置
   personaId: string | null; // null 表示不使用人格
   messages: ChatMessage[];
+}
+
+type ChatContentPart =
+  | { type: 'text'; text: string }
+  | { type: 'image_url'; image_url: { url: string } };
+
+interface ChatRequestMessage {
+  role: 'system' | 'user' | 'assistant';
+  content: string | ChatContentPart[]; // 纯文本用 string；带图用户消息用分段
 }
 
 type MemorySource = 'auto' | 'manual';
@@ -200,6 +213,7 @@ interface ModelProfile {
   apiKeyEnc: string;       // safeStorage 密文（base64），仅主进程可解密
   temperature: number;     // 0–2，默认 0.7
   maxTokens?: number;      // 不填则不发送该参数
+  vision?: boolean;        // 支持图片输入（多模态）；默认 false
 }
 
 interface Persona {
@@ -255,6 +269,7 @@ interface ModelProfileInput {
   apiKey?: string;         // 明文，仅用于保存时加密；省略表示沿用旧密钥
   temperature: number;
   maxTokens?: number;
+  vision?: boolean;        // 支持图片输入（多模态）；省略按 false
 }
 
 interface ImageProfileView extends Omit<ImageProfile, 'apiKeyEnc'> {
@@ -296,6 +311,7 @@ interface ConversationSummary {
 - 记忆文件内容即一个 `ConversationMemory` 对象，按会话目录、按人格分文件；`personaKey` 为 `personaId`，不使用人格时固定为 `__none__`；某个会话的某个人格还没有记忆时不创建文件，也不创建空目录
 - 写入流程：写入 `<id>.json.tmp` → `fs.rename` 覆盖目标文件；同一文件的写入通过队列串行化；记忆文件使用同一套原子写入与串行化策略
 - 图片先写入同目录 `.tmp` 再 rename；校验 PNG 文件头，不合法则按 `server` 错误处理
+- 图片对话附件与生图共用 `images/<conversationId>/`：导入时统一缩到长边 1280（带透明通道用 PNG，否则 JPEG 84），文件名 `<uuid>.jpg|.png`；附件只记 `source: 'upload'`，不记录提示词
 - 导入表情包时先复制到 `stickers/<stickerId>.<ext>.tmp` 再 rename；文件丢失时消息内显示「表情包文件缺失」，不阻塞会话加载
 - 渲染进程通过 `media://images/<conversationId>/<file>` 加载图片，通过 `media://stickers/builtin/<file>` 与 `media://stickers/user/<file>` 加载表情包；该协议只读映射对应目录
 - 读取旧数据时缺失 `kind` 字段一律按 `text` 处理；`config.json` 缺失 `stickers` 字段时按空数组处理；记忆文件缺失 `items`、`personaId` 或 `lastExtractedMessageId` 时分别按空数组、文件名推导的人格与 `null` 处理；记忆条目缺失 `kind` 时按 `detail` 处理
@@ -344,7 +360,7 @@ interface ConversationSummary {
 - 该指令与人格提示词合并为同一条 system 消息，当前人格的记忆段追加在该消息末尾（见 5.6）；无人格时该指令与记忆段合并为一条 system 消息；生图请求不追加
 - 渲染时只解析助手文本中的 `[sticker:名称]`，名称按不区分大小写匹配；跳过围栏代码块与行内代码；未匹配到名称时按原文显示；用户文本不解析
 - 流式渲染时，末尾未闭合的 `[sticker:` 片段暂缓显示，最多缓冲 30 字符或遇换行即按普通文本输出；流结束时仍未闭合则按原文显示
-- 表情包不计入图片上下文，也不作为多模态内容发送
+- 表情包始终按 `[sticker:名称]` 文本参与上下文，不占用图片对话的图片额度，也不依赖模型支持视觉
 
 ### 5.6 每会话 × 每人格长期记忆
 
@@ -367,6 +383,17 @@ interface ConversationSummary {
 - 失败：请求失败、超时、返回内容无法解析或校验不通过时丢弃本次结果，`lastExtractedMessageId` 不前移，下一回合重试；不向用户报错
 - 并发：同一会话同一人格同一时间只允许一个抽取任务，全局同时最多一个；冲突时跳过，游标不前移
 - 时序：抽取在回复落盘后异步执行，不阻塞下一条消息的发送；若下一轮请求发出时抽取尚未完成，本轮使用抽取前的记忆，新条目最迟在再下一轮生效
+
+### 5.7 图片对话
+
+- 能力开关：`ModelProfile.vision` 控制该配置是否支持图片输入；默认关闭，未开启时输入区「添加图片」按钮禁用并提示到设置中勾选
+- 导入：输入区「＋」打开系统文件选择（多选），支持 PNG / JPG / WebP / GIF；每轮最多 4 张，导入即复制到当前会话图片目录并显示缩略图，可逐张移除
+- 发送：图片与文字一起作为**一条用户消息**发送；允许只发图片（`content` 为空串），此时会话标题取「图片对话」
+- 请求格式：开启视觉时，用户消息组装为 `content: [{type:'text', text}, {type:'image_url', image_url:{url:'data:<mime>;base64,...'}}]`；没有文字时只发 `image_url` 分段；纯文本消息仍用字符串
+- 读取范围：只把最近 4 条带图用户消息、最多 8 张图片转成 data URL 放进请求；更早的图片消息只保留文字，避免请求体无限增长
+- 预算：图片不计入 12,000 文本 token 预算；单张导入时长边压到 1280，带透明通道存 PNG，否则 JPEG 84
+- 失败：模型未开启视觉但消息带图时，主进程拒绝请求并提示「当前模型未开启图片输入」；图片文件缺失时跳过该张，不影响文字回复
+- 生图消息（`kind === 'image'`）仍然不进入对话上下文；用户上传图片只挂在 `kind === 'text'` 的用户消息上
 
 ## 6. IPC 契约
 
@@ -404,7 +431,8 @@ interface ConversationSummary {
 | `memory:update` | `{ conversationId, personaId: string \| null, item: MemoryItemInput }` | `{ ok: boolean; item?: MemoryItem; message?: string }`（切换类型到已满且全为手动的层时 `ok: false`） |
 | `memory:delete` | `{ conversationId, personaId: string \| null, id }` | `{ ok: true }` |
 | `memory:clear` | `{ conversationId, personaId: string \| null }` | `{ ok: true }` |
-| `chat:send` | `{ conversationId, userMessageId, assistantMessageId, content, stickerId? }` | `{ ok: true }`（带 `stickerId` 时用户消息按表情包处理） |
+| `chat:send` | `{ conversationId, userMessageId, assistantMessageId, content, stickerId?, images?: ImageAttachment[] }` | `{ ok: true }`（带 `stickerId` 时用户消息按表情包处理；带 `images` 时按图片对话处理） |
+| `chat:image:pick` | `{ conversationId }` | `{ imported: ImageAttachment[]; errors: { file: string; message: string }[] }`（主进程打开多选文件对话框并转存） |
 | `chat:abort` | `{ conversationId }` | `{ ok: true }` |
 | `image:generate` | `{ conversationId, userMessageId, assistantMessageId, prompt }` | `{ ok: true }` |
 | `image:abort` | `{ conversationId }` | `{ ok: true }` |
@@ -427,10 +455,10 @@ interface ConversationSummary {
 
 ### 7.1 发送
 
-1. 渲染进程生成用户消息与助手消息的 UUID，乐观插入（用户 `done`，助手 `streaming`），清空输入框。
-2. 调用 `chat:send`。
+1. 渲染进程生成用户消息与助手消息的 UUID，乐观插入（用户 `done`，助手 `streaming`），清空输入框与待发送图片；带图时用户消息同时携带 `images`。
+2. 调用 `chat:send`（带图时附 `images`）。
 3. 主进程读取会话，先把用户消息与空的助手占位消息写入会话文件（助手消息记录当前 `personaId` 快照），再发起请求，保证异常退出后不丢用户输入。
-4. `ContextBuilder` 按会话 `personaId` 注入人格与当前人格的记忆段、追加表情包指令，并组装请求历史。
+4. `ContextBuilder` 按会话 `personaId` 注入人格与当前人格的记忆段、追加表情包指令；开启视觉时把用户图片消息转成 `image_url` 分段，再组装请求历史。
 5. 使用会话绑定的 profile 发起流式请求，`Authorization: Bearer <key>`、`Content-Type: application/json`。
 6. 每收到一段内容，发送 `chat:delta`；渲染进程追加到对应消息并保持贴底滚动。
 7. 收到 `[DONE]`：消息置为 `done`，更新 `updatedAt` 并原子落盘；发 `chat:done`，随后按 7.9 触发异步记忆抽取。
@@ -441,7 +469,7 @@ interface ConversationSummary {
 ### 7.2 首条消息与标题
 
 - 会话创建时标题为「新对话」
-- 第一条用户消息发出后，取内容前 30 个字符（去除换行、压缩连续空白）作为标题并落盘；首条为生图提示词时同样处理；首条为表情包时使用「表情包：<名称>」
+- 第一条用户消息发出后，取内容前 30 个字符（去除换行、压缩连续空白）作为标题并落盘；首条为生图提示词时同样处理；首条为表情包时使用「表情包：<名称>」；首条只发图片（无文字）时使用「图片对话」
 - 标题可手动重命名；重命名不改变更新时间排序以外的任何内容
 
 ### 7.3 上下文裁剪
@@ -450,7 +478,9 @@ interface ConversationSummary {
 - 人格与表情包指令合并后的 system 消息优先保留且不裁剪；历史预算为 12,000 减去该消息估算 token，最低保留 2,000；记忆段按 5.6 独立计算（最多 2,000 tokens），不参与该公式
 - 从最新往旧累加，最新的用户消息必须包含
 - 若累加停下的位置是一条 `assistant` 消息，则丢弃它，保证历史不会以助手消息开头
-- 只包含 `done` 与 `aborted` 且内容非空的消息；`kind === 'sticker'` 的用户消息按 `[sticker:名称]` 文本参与；`error`、`streaming`、图片消息与空内容消息不进入上下文
+- 只包含 `done` 与 `aborted` 的消息；`kind === 'sticker'` 的用户消息按 `[sticker:名称]` 文本参与；`error`、`streaming` 与生图消息（`kind === 'image'`）不进入上下文；空内容消息仅在带图片附件时保留
+- 开启视觉的模型：最近 4 条带图用户消息、最多 8 张图片转成 data URL，作为 `image_url` 分段与该消息的文字一起发送；图片不计入 12,000 文本预算
+- 未开启视觉：图片不进入请求，带图消息按文字处理；文字为空时跳过该消息
 - 单条消息本身超预算时仍完整发送，由服务端按自身限制处理
 - 请求只发送 `model`、`messages`、`stream`、`temperature` 与可选的 `max_tokens`
 
@@ -469,6 +499,7 @@ interface ConversationSummary {
 - 两者都沿用会话当前绑定的 profile 与人格
 - 生图回合中用户与助手消息的 `kind` 均为 `image`：重新生成复用原提示词；编辑并重发用新提示词重新生图；两者都使用当前激活的生图配置
 - 表情包回合中用户消息为 `kind: 'sticker'`：只支持「重新生成」，以相同表情包再次请求；不提供「编辑并重发」；助手回复为普通文本消息
+- 带图回合：重新生成沿用原图片；编辑并重发保留原图片、只替换文字；当前模型未开启视觉时请求被主进程拒绝并提示
 
 ### 7.6 异常恢复与会话删除
 
@@ -507,6 +538,14 @@ interface ConversationSummary {
 6. 去重与升级后写入（`source: 'auto'`），按 5.6 的每层上限淘汰；把 `lastExtractedMessageId` 前移到本批最后一个已落盘的助手消息
 7. 写入成功发 `memory:updated`；任一步失败不写入、不前移游标，只记主进程日志，下一回合重试
 
+### 7.10 图片对话流程
+
+1. 当前对话所用模型开启 `vision` 时，输入区显示「＋」；未开启时按钮禁用并提示到设置中勾选
+2. 点击「＋」调用 `chat:image:pick`：主进程打开多选对话框，逐张读取、缩放、转存到 `images/<conversationId>/`，返回附件列表；单次最多 4 张，失败项逐条返回原因
+3. 渲染进程把附件放进待发送区显示缩略图，可逐张移除；有图时允许空文字发送
+4. 发送时 `chat:send` 携带 `images`；主进程先把带图用户消息落盘，再把图片读成 data URL 拼进本轮请求
+5. 其余流式、停止、错误、落盘、重新生成流程与 7.1 / 7.5 一致
+
 ## 8. 界面规格
 
 ### 8.1 布局
@@ -533,7 +572,8 @@ interface ConversationSummary {
 - 生成失败或停止：不展示图片，显示错误提示或「已停止」以及重试入口
 - 表情包消息：用户侧显示为无气泡的独立贴纸（最大 160×160，等比缩放，保留 GIF 动画），不显示文本气泡；文件缺失时显示虚线占位与「表情包文件缺失」
 - 助手回复中的 `[sticker:名称]` 渲染为行内贴纸（最大 120×120），`alt` 使用表情包名称；无法匹配时按原文显示
-- 图片消息不进入文本上下文，也不显示 Markdown 渲染
+- 用户带图消息：图片以缩略图（最大 220×220，等比）排在气泡上方，可点击打开灯箱；无文字时只显示图片、不显示空气泡；附件不提供编辑提示词等生图操作
+- 生图消息不进入文本上下文，也不显示 Markdown 渲染；带图用户消息在开启视觉时以 `image_url` 分段进入请求
 - 默认贴底滚动；用户上滑后停止自动滚动，右下角出现「回到底部」
 - 发送后立即在本地插入用户消息与助手占位，不等待服务端确认
 
@@ -541,6 +581,8 @@ interface ConversationSummary {
 
 - 多行自适应 1–6 行，超出后内部滚动
 - 左侧「对话 / 生图」分段切换；生图模式下列出当前生图配置名称，点击可切换或打开设置
+- 对话模式下，当前模型开启图片输入时左侧显示「＋」添加入口（单次最多 4 张），选中后在输入框上方显示缩略图与移除按钮；生图模式隐藏该入口
+- 有图片时可以不带文字发送；模型未开启图片输入时「＋」禁用并提示到设置中勾选
 - 输入区右侧为 emoji 按钮与发送按钮；emoji 浮层含「Emoji / 表情包」两个标签
 - 对话模式下默认显示 Emoji 标签，可切到表情包；生图模式只显示 Emoji 标签
 - 点击 Emoji 插入光标处并保持输入框焦点；点击表情包立即发送，不插入输入框
@@ -554,7 +596,8 @@ interface ConversationSummary {
 ### 8.4 设置弹窗
 
 - 顶部四个标签页：对话模型 / 生图服务 / 预设人格 / 表情包；每页左侧列表、右侧表单或内容区
-- 对话模型表单：名称、baseURL、模型 ID、API Key、温度（滑块 0–2）、最大 tokens（可空）
+- 对话模型表单：名称、baseURL、模型 ID、API Key、温度（滑块 0–2）、最大 tokens（可空）、支持图片输入（复选框，默认关闭）
+- 勾选「支持图片输入」后该配置才允许在对话中附带图片；提示文案要求确认模型与接口确实支持 `image_url` 输入
 - 生图服务表单：名称、类型（OpenAI 兼容 / SD WebUI / ComfyUI）、baseURL、模型或 checkpoint、API Key（仅 OpenAI 兼容，可空）、宽高、步数、采样器（仅 SD WebUI）、负向提示词
 - ComfyUI 的 checkpoint 通过 `config:listComfyCheckpoints` 拉取下拉；拉取失败时允许手动输入
 - 模型与生图配置支持新增、编辑、删除、设为默认；删除需确认；人格只支持新增、编辑、删除与复制
@@ -608,6 +651,7 @@ interface ConversationSummary {
 - 键盘焦点可见；弹窗焦点陷阱与 Esc 关闭
 - 流式内容使用 `aria-live="polite"`，但不逐字播报（合并为每 500ms 一次）
 - 生成图片的 `alt` 使用原始提示词；灯箱打开时焦点移入，Esc 关闭后焦点回到图片
+- 用户上传图片的 `alt` 使用文件名；待发送缩略图的移除按钮提供「移除图片 <文件名>」的 aria-label；添加图片按钮禁用时用 `title` 说明原因
 - 表情包图片与行内贴纸的 `alt` 使用表情包名称；emoji 浮层使用 `role="grid"`，方向键移动、Enter 选中，Esc 关闭后焦点回到 emoji 按钮
 - 模式切换与标签页使用 `role="tablist"` / `aria-selected`，可用方向键切换
 - 记忆抽屉使用 `role="dialog"` 与 `aria-label="本会话当前人格的记忆"`；打开时焦点进入首个可操作项，`Esc` 关闭后回到记忆按钮
@@ -661,9 +705,10 @@ ai-chat/
 │  │  ├─ chat/
 │  │  │  ├─ service.ts         # 请求、SSE 驱动、abort
 │  │  │  ├─ sse.ts             # 流式解析（纯函数）
-│  │  │  └─ context.ts         # 人格、记忆段与表情包指令注入及上下文裁剪（纯函数）
+│  │  │  └─ context.ts         # 人格、记忆段、表情包指令与图片分段注入及上下文裁剪（纯函数）
 │  │  ├─ image/
 │  │  │  ├─ service.ts         # 生图调度、进度、abort
+│  │  │  ├─ upload.ts          # 图片对话导入：缩放、转存会话图片目录
 │  │  │  ├─ workflow.ts        # 内置 ComfyUI txt2img workflow 模板与替换
 │  │  │  └─ providers/
 │  │  │     ├─ openai.ts
@@ -703,6 +748,7 @@ ai-chat/
 
 - SSE 解析：单个 chunk 多事件、事件跨 chunk 边界、`[DONE]`、注释行、畸形 JSON 被跳过且不中断流
 - 上下文裁剪：成对丢弃、预算边界、超长单条、过滤 error/空消息、system 消息优先保留且不裁剪、表情包消息还原为标记文本、记忆段不计入 12,000 预算
+- 图片分段：有图时拼成 `text` + `image_url` 数组、无文字只发 `image_url`、未提供图片数据时按纯文本处理、图片不计入文本预算
 - 记忆存储：内容裁剪空白与换行、核心 1–120 与细节 1–200 字符校验、双层上限 60 / 300、自动抽取与手动添加均按 auto 优先淘汰且 manual 保留、全部为 manual 时抽取丢新条目而手动添加被拒、停用条目不参与注入与淘汰、清空只作用于指定人格、按 `conversationId` × `personaKey` 分文件读写
 - 记忆注入：先核心后细节、各自按 `updatedAt` 倒序、只取 enabled、拼在人格与表情包指令之后、核心 1,200 与细节 800 token 各自截断且每层至少保留 1 条、生图请求不注入
 - 记忆抽取：≥2 条消息且 ≥40 字符门槛、按助手消息 `personaId` 归属、游标按人格独立维护、失败或非 JSON 返回时游标不前移、最多 8 条且核心最多 3 条、完全重复被过滤、`detail` 升级为 `core`、`core` 降级为 `detail` 被跳过
@@ -715,10 +761,12 @@ ai-chat/
 - 错误映射：401/403/404/429/5xx/网络异常/超时
 - 存储：原子写入、并发写同一会话串行化、损坏文件跳过、删除会话联动删除图片与记忆目录
 - 密钥：加密后可解密、未设置时不写空密文、掩码格式
+- 模型配置：`vision` 开关写入视图与密钥配置，未勾选时读取为 false
 
 ### 11.2 组件（React Testing Library）
 
 - 输入框 Enter / Shift+Enter / 输入法组词
+- 图片对话：只有图片时可发送、点击「添加图片」回调、「＋」在未开启视觉时禁用
 - 「对话 / 生图」模式切换、`/image ` 前缀识别
 - Emoji 面板插入光标处、表情包点击立即发送、生图模式隐藏表情包标签
 - 表情包消息与行内贴纸渲染、文件缺失占位、代码块内标记不渲染
@@ -747,10 +795,11 @@ ai-chat/
 12. 完成一轮文本对话后，假服务的抽取接口返回固定 JSON，记忆抽屉出现自动条目；下一次请求的 `system` 消息包含记忆段，重启后记忆仍在
 13. 在会话 A 的两个人格各完成一轮对话后，两人的记忆条目互不可见；切回任一人格时，抽屉只显示该人格的条目，请求也只携带该人格的记忆
 14. 手动添加、编辑、停用、删除与清空记忆后，下一次请求的 `system` 消息随之变化；删除会话后 `memories/<conversationId>/` 整个目录一并消失
+15. 为配置勾选「支持图片输入」后附带图片发送，假服务收到的用户消息 `content` 为 `text` + `image_url` 分段；未勾选的配置「＋」禁用
 
 ### 11.4 手动验收
 
-用真实供应商完成一轮配置、对话、切换模型、重启验证；用本地 SD WebUI 或 ComfyUI 至少完成一次真实生图。
+用真实供应商完成一轮配置、对话、切换模型、重启验证；用本地 SD WebUI 或 ComfyUI 至少完成一次真实生图；用一个支持视觉的模型完成一次带图对话（含只发图片）。
 
 ## 12. 验收标准
 
@@ -772,6 +821,7 @@ ai-chat/
 16. 每轮文本对话结束后自动抽取「核心 / 细节」两层记忆；后续请求携带该记忆（核心最多 1,200 tokens、细节最多 800 tokens），重启后记忆仍在，短会话同样会积累。
 17. 记忆抽屉可手动添加、编辑（含类型切换）、停用、删除与清空；停用条目不出现在请求中；某层达到上限时自动淘汰最旧自动条目，该层全部为手动条目时新增被拒绝并提示。
 18. 同一会话内不同人格的记忆互不可见，切换人格后抽屉与请求内容随之切换；记忆不跨会话共享；删除会话后对应记忆目录一并删除。
+19. 勾选「支持图片输入」的模型可附带图片发送（含只发图片），请求携带 `image_url` 分段；未勾选时添加图片入口禁用；图片不占用 12,000 文本预算。
 
 ## 13. 已知限制
 
@@ -780,7 +830,10 @@ ai-chat/
 - 生成任务全局串行，后台生成期间无法在别的会话继续发送。
 - 密钥依赖系统加密能力；在不可用的环境下无法保存配置。
 - 每次生图请求只产出一张图片，不支持一次多张。
-- 图片仅展示与保存，不进入后续对话上下文，也不支持基于图片继续编辑。
+- 图片对话依赖模型与接口支持 `image_url` 视觉输入；勾选开关不代表服务商一定支持，失败时按服务端错误提示。
+- 仅最近 4 条带图用户消息、最多 8 张图片进入请求；更早的图片不会重复送入上下文。
+- 上传图片统一压到长边 1280 并存为 JPEG（带透明通道转 PNG），属于降采样，细节会有损失。
+- 只支持文件选择导入，未做拖拽与剪贴板粘贴；图片只能随消息发送，不能在应用内编辑或做图生图。
 - ComfyUI 只支持内置固定 workflow，用户无法更换采样器节点或后处理节点。
 - 生图依赖本地或远程服务在线；SD WebUI / ComfyUI 未启动时无法生成。
 - 生图结果为原图直存，不做压缩与缩略图，长期使用会占用磁盘。
@@ -798,6 +851,6 @@ ai-chat/
 
 ## 14. 后续可选方向
 
-联网搜索、文件与图片上传、语音输入、知识库、对话分支、系统提示词管理、会话全文搜索、深色主题、自动更新、独立生图页面、图生图、图片作为视觉输入、自定义 ComfyUI workflow、批量出图、图片库管理、emoji 搜索、表情包商店与分组管理、AI 生成表情包、同一个人格跨会话共享记忆、记忆的语义检索与自动召回、记忆导入导出。
+联网搜索、非图片文件上传（PDF/文档）、语音输入、知识库、对话分支、系统提示词管理、会话全文搜索、深色主题、自动更新、独立生图页面、图生图、图片编辑、拖拽/粘贴导入图片、自定义 ComfyUI workflow、批量出图、图片库管理、emoji 搜索、表情包商店与分组管理、AI 生成表情包、同一个人格跨会话共享记忆、记忆的语义检索与自动召回、记忆导入导出。
 
 以上方向均不在本次实现范围，需另行设计。

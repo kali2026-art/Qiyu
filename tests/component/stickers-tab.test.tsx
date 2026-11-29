@@ -29,6 +29,7 @@ function setup(overrides: Partial<React.ComponentProps<typeof StickersTab>> = {}
     captionConfig: CAPTION_CONFIG,
     captionProgress: null,
     onImport: vi.fn().mockResolvedValue(EMPTY),
+    onImportFolder: vi.fn().mockResolvedValue(EMPTY),
     onRename: vi.fn().mockResolvedValue({ ...stickers[0], name: '开心2' }),
     onDelete: vi.fn().mockResolvedValue(undefined),
     onCaption: vi.fn().mockResolvedValue(stickers[0]),
@@ -78,6 +79,26 @@ describe('StickersTab', () => {
       expect(screen.getByText('已导入 1 个表情包')).not.toBeNull()
     })
     expect(props.onImport).toHaveBeenCalledTimes(1)
+  })
+
+  it('可以从文件夹批量导入', async () => {
+    const user = userEvent.setup()
+    const props = setup({
+      onImportFolder: vi.fn().mockResolvedValue({
+        imported: [
+          { id: 'user-2', name: '表情2', source: 'user', file: '2.png' },
+          { id: 'user-3', name: '表情3', source: 'user', file: '3.png' }
+        ],
+        errors: []
+      })
+    })
+
+    await user.click(screen.getByRole('button', { name: '导入文件夹' }))
+
+    await waitFor(() => {
+      expect(screen.getByText('已导入 2 个表情包')).not.toBeNull()
+    })
+    expect(props.onImportFolder).toHaveBeenCalledTimes(1)
   })
 
   it('导入失败时逐条展示错误', async () => {

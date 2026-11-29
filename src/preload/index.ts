@@ -33,6 +33,7 @@ const api: AppApi = {
   duplicatePersona: (id) => ipcRenderer.invoke('persona:duplicate', { id }),
   listStickers: () => ipcRenderer.invoke('sticker:list'),
   importStickers: () => ipcRenderer.invoke('sticker:import'),
+  importStickerFolder: () => ipcRenderer.invoke('sticker:import-folder'),
   renameSticker: (id, name) => ipcRenderer.invoke('sticker:rename', { id, name }),
   deleteSticker: (id) => ipcRenderer.invoke('sticker:delete', { id }),
   captionSticker: (id) => ipcRenderer.invoke('sticker:caption', { id }),
@@ -58,6 +59,8 @@ const api: AppApi = {
   setConversationPersona: (id, personaId) =>
     ipcRenderer.invoke('conversation:setPersona', { id, personaId }),
   sendChat: (input) => ipcRenderer.invoke('chat:send', input),
+  pickChatImages: (conversationId) =>
+    ipcRenderer.invoke('chat:image:pick', { conversationId }),
   abortChat: (conversationId) =>
     ipcRenderer.invoke('chat:abort', { conversationId }),
   onChatDelta: (callback) => subscribe('chat:delta', callback),
@@ -74,6 +77,7 @@ const api: AppApi = {
   updateMemory: (input) => ipcRenderer.invoke('memory:update', input),
   deleteMemory: (input) => ipcRenderer.invoke('memory:delete', input),
   clearMemory: (input) => ipcRenderer.invoke('memory:clear', input),
+  getMemoryGraph: () => ipcRenderer.invoke('memory:graph'),
   exportMemoryArchive: () => ipcRenderer.invoke('memory:exportArchive'),
   rebuildMemoryIndex: () => ipcRenderer.invoke('memory:rebuildIndex'),
   onMemoryUpdated: (callback) => subscribe('memory:updated', callback),
@@ -102,6 +106,13 @@ const api: AppApi = {
   getQqStatus: () => ipcRenderer.invoke('qq:status'),
   saveQqConfig: (input) => ipcRenderer.invoke('qq:saveConfig', input),
   onQqStatus: (callback) => subscribe('qq:status', callback),
+  saveVoiceConfig: (input) => ipcRenderer.invoke('voice:saveConfig', input),
+  savePersonaVoice: (personaId, input) =>
+    ipcRenderer.invoke('voice:savePersonaVoice', { personaId, ...input }),
+  testVoice: (input) => ipcRenderer.invoke('voice:test', input),
+  previewVoice: (input) => ipcRenderer.invoke('voice:preview', input),
+  synthesizeVoice: (conversationId, messageId) =>
+    ipcRenderer.invoke('voice:synthesize', { conversationId, messageId }),
   onConversationsChanged: (callback) => subscribe('conversations:changed', callback)
 }
 

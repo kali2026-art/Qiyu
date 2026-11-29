@@ -10,7 +10,8 @@ import type {
   ModelProfileView,
   Persona,
   Sticker,
-  StickerCaptionConfigView
+  StickerCaptionConfigView,
+  VoiceConfigView
 } from '@shared/types'
 
 const profiles: ModelProfileView[] = [
@@ -77,6 +78,16 @@ const captionConfig: StickerCaptionConfigView = {
 }
 
 function setup(overrides: Partial<ComponentProps<typeof SettingsDialog>> = {}) {
+  const voiceConfig: VoiceConfigView = {
+    enabled: false,
+    baseUrl: 'https://api.xiaomimimo.com/v1',
+    model: 'mimo-v2.5-tts',
+    qqEnabled: true,
+    maxChars: 120,
+    apiKeyMasked: '',
+    configured: false
+  }
+
   const props = {
     profiles,
     activeProfileId: 'p1',
@@ -102,8 +113,24 @@ function setup(overrides: Partial<ComponentProps<typeof SettingsDialog>> = {}) {
       name: '通用助手（副本）',
       builtin: false
     }),
+    onSavePersonaVoice: vi
+      .fn()
+      .mockImplementation(async (_id: string, voice) => ({ ...personas[1], voice })),
+    voiceConfig,
+    onSaveVoiceConfig: vi.fn().mockResolvedValue(voiceConfig),
+    onTestVoice: vi.fn().mockResolvedValue({
+      ok: true,
+      message: '试听已生成',
+      sampleUrl: 'media://voice/sample.wav'
+    }),
+    onPreviewVoice: vi.fn().mockResolvedValue({
+      ok: true,
+      message: '试听已生成',
+      sampleUrl: 'media://voice/preview.wav'
+    }),
     stickers,
     onImportStickers: vi.fn().mockResolvedValue({ imported: [], errors: [] }),
+    onImportStickersFolder: vi.fn().mockResolvedValue({ imported: [], errors: [] }),
     onRenameSticker: vi.fn().mockResolvedValue(stickers[0]),
     onDeleteSticker: vi.fn().mockResolvedValue(undefined),
     stickerCaption: captionConfig,
@@ -190,7 +217,8 @@ describe('SettingsDialog', () => {
       model: 'deepseek-chat',
       apiKey: 'sk-test-1234',
       temperature: 1.2,
-      maxTokens: 2048
+      maxTokens: 2048,
+      vision: false
     })
     expect(await screen.findByText('已保存')).not.toBeNull()
   })
@@ -267,11 +295,11 @@ describe('SettingsDialog', () => {
     expect(props.onClose).toHaveBeenCalledTimes(1)
   })
 
-  it('顶部六个标签可切换', async () => {
+  it('顶部七个标签可切换', async () => {
     const user = userEvent.setup()
     setup()
 
-    expect(screen.getAllByRole('tab')).toHaveLength(6)
+    expect(screen.getAllByRole('tab')).toHaveLength(7)
     expect(
       screen.getByRole('tab', { name: '对话模型' }).getAttribute('aria-selected')
     ).toBe('true')
@@ -375,6 +403,86 @@ describe('SettingsDialog', () => {
     )
   })
 
+  it('人格页按当前音色与风格试听', async () => {
+    const user = userEvent.setup()
+    const props = setup({
+      voiceConfig: {
+        enabled: true,
+        baseUrl: 'https://api.xiaomimimo.com/v1',
+        model: 'mimo-v2.5-tts',
+        qqEnabled: false,
+        maxChars: 120,
+        apiKeyMasked: 'sk-***',
+        configured: true
+      }
+    })
+
+    await user.click(screen.getByRole('tab', { name: '预设人格' }))
+    await user.click(screen.getByText('通用助手'))
+    await user.click(screen.getByText('试听音色'))
+
+    await waitFor(() =>
+      expect(props.onPreviewVoice).toHaveBeenCalledWith({ voice: '', styleHint: '' })
+    )
+    expect(await screen.findByLabelText('播放语音，时长 3 秒')).not.toBeNull()
+  })
+
+  it('语音未配置时试听按钮禁用', async () => {
+    const user = userEvent.setup()
+    setup()
+
+    await user.click(screen.getByRole('tab', { name: '预设人格' }))
+    await user.click(screen.getByText('通用助手'))
+
+    const button = screen.getByText('试听音色') as HTMLButtonElement
+    expect(button.disabled).toBe(true)
+  })
+
+  it('萝莉音预设填充音色与风格提示', async () => {
+    const user = userEvent.setup()
+    const props = setup()
+
+    await user.click(screen.getByRole('tab', { name: '预设人格' }))
+    await user.click(screen.getByText('通用助手'))
+    await user.click(screen.getByText('萝莉音'))
+
+    await waitFor(() =>
+      expect(props.onSavePersonaVoice).toHaveBeenCalledWith(
+        'builtin:general',
+        expect.objectContaining({ voice: '茉莉' })
+      )
+    )
+    expect((screen.getByLabelText('人格音色') as HTMLSelectElement).value).toBe(
+      '茉莉'
+    )
+    expect(
+      (screen.getByLabelText('语音风格提示') as HTMLInputElement).value
+    ).toContain('顽皮')
+  })
+
+  it('voicedesign 模型下音色由描述生成', async () => {
+    const user = userEvent.setup()
+    setup({
+      voiceConfig: {
+        enabled: true,
+        baseUrl: 'https://api.xiaomimimo.com/v1',
+        model: 'mimo-v2.5-tts-voicedesign',
+        qqEnabled: false,
+        maxChars: 120,
+        apiKeyMasked: 'sk-***',
+        configured: true
+      }
+    })
+
+    await user.click(screen.getByRole('tab', { name: '预设人格' }))
+    await user.click(screen.getByText('通用助手'))
+
+    expect((screen.getByLabelText('人格音色') as HTMLSelectElement).disabled).toBe(
+      true
+    )
+    expect(screen.getByLabelText('音色描述')).not.toBeNull()
+  })
+
   it('新增自定义人格保存表单字段', async () => {
     const user = userEvent.setup()
     const props = setup()
@@ -390,7 +498,8 @@ describe('SettingsDialog', () => {
     expect(props.onSavePersona).toHaveBeenCalledWith({
       name: '严谨工程师',
       description: '先问清楚再回答',
-      systemPrompt: '你是一名严谨的工程师。'
+      systemPrompt: '你是一名严谨的工程师。',
+      voice: { voice: '', styleHint: '' }
     })
   })
 

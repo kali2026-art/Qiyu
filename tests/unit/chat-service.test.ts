@@ -84,6 +84,28 @@ describe('ChatService.stream', () => {
     expect(body.max_tokens).toBe(256)
   })
 
+  it('本地服务未配置密钥时不发送 Authorization 头', async () => {
+    let headers: Record<string, string> = {}
+    const fetchImpl = (async (_url: string, init: RequestInit) => {
+      headers = init.headers as Record<string, string>
+      return sseResponse([delta('ok'), 'data: [DONE]\n\n'])
+    }) as unknown as typeof fetch
+
+    const service = new ChatService({ fetchImpl })
+    await service.stream({
+      profile: {
+        ...profile,
+        baseUrl: 'http://127.0.0.1:11434/v1',
+        apiKey: ''
+      },
+      messages,
+      signal: new AbortController().signal,
+      onDelta: () => undefined
+    })
+
+    expect(headers).toEqual({ 'Content-Type': 'application/json' })
+  })
+
   it('HTTP 401 抛出 auth 错误', async () => {
     const fetchImpl = (async () =>
       new Response('unauthorized', { status: 401 })) as unknown as typeof fetch
@@ -192,5 +214,48 @@ describe('ChatService.complete', () => {
     await expect(
       service.complete({ profile, messages })
     ).rejects.toBeInstanceOf(AppError)
+  })
+})
+
+
+describe('ChatService lifecycle regressions', () => {
+  it('收到 DONE 后结束并取消仍开放的流，忽略结束后的内容', async () => {
+    const cancel = vi.fn()
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(new TextEncoder().encode(
+          delta('完成') + 'data: [DONE]\n\n' + delta('不应出现')
+        ))
+      },
+      cancel
+    })
+    const service = new ChatService({ fetchImpl: vi.fn(async () => new Response(body)) })
+    const onDelta = vi.fn()
+    await expect(service.stream({ profile, messages, signal: new AbortController().signal, onDelta }))
+      .resolves.toBe('完成')
+    expect(onDelta).toHaveBeenCalledTimes(1)
+    expect(cancel).toHaveBeenCalledOnce()
+  })
+
+  it('非流式请求超时释放等待，并保留用户取消的错误类型', async () => {
+    vi.useFakeTimers()
+    try {
+      const fetchImpl = vi.fn((_url: unknown, init?: RequestInit) =>
+        new Promise<Response>((_resolve, reject) => {
+          init?.signal?.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')))
+        }))
+      const service = new ChatService({ fetchImpl })
+      const timed = expect(service.complete({ profile, messages })).rejects.toMatchObject({ code: 'network' })
+      await vi.advanceTimersByTimeAsync(120_000)
+      await timed
+      const controller = new AbortController()
+      const cancelled = expect(service.complete({ profile, messages, signal: controller.signal }))
+        .rejects.toMatchObject({ code: 'aborted' })
+      controller.abort()
+      await cancelled
+      expect(vi.getTimerCount()).toBe(0)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })

@@ -1,4 +1,5 @@
 import type { MemoryDomainId, MemorySubcategoryId } from './memory-taxonomy'
+import type { MemoryGraphDataset } from './memory-graph'
 
 export type Role = 'user' | 'assistant'
 export type MessageStatus = 'done' | 'streaming' | 'aborted' | 'error'
@@ -76,10 +77,19 @@ export interface ImageAttachment {
   file: string
   width: number
   height: number
-  prompt: string
+  prompt?: string
   negativePrompt?: string
-  provider: ImageProvider
+  provider?: ImageProvider
   model?: string
+  /** upload 表示用户上传用于图片对话；缺省或 generated 表示生图产出 */
+  source?: 'generated' | 'upload'
+}
+
+export interface VoiceAttachment {
+  file: string
+  duration: number
+  voice: string
+  text: string
 }
 
 export interface ChatMessage {
@@ -89,6 +99,7 @@ export interface ChatMessage {
   content: string
   images?: ImageAttachment[]
   sticker?: Sticker
+  voice?: VoiceAttachment
   personaId?: string | null
   status: MessageStatus
   error?: { code: ErrorCode; message: string }
@@ -118,6 +129,14 @@ export interface MemoryItem {
   confidence?: number
   selfRelevance?: number
   emotionalIntensity?: number
+  /** 主要情绪名，例如「愉快」「低落」，来源是抽取阶段的情绪判断 */
+  dominantEmotion?: string
+  /** 被注入对话或被主动回忆的累计次数 */
+  recallCount?: number
+  /** 细节保留度的结算值（0-100），展示时再按时间衰减 */
+  detailRetention?: number
+  /** 最近一次被想起的时间，作为细节衰减的锚点 */
+  lastRecalledAt?: number
   triggers?: string[]
   sensitivity?: 'avoid'
   factLayer?: 'consolidated'
@@ -168,6 +187,10 @@ export interface MemoryItemInput {
   content: string
   enabled?: boolean
   sensitivity?: 'avoid' | 'normal'
+  domain?: MemoryDomainId | null
+  subcategory?: MemorySubcategoryId | null
+  triggers?: string[] | null
+  derivedFrom?: string[] | null
 }
 
 export const MEMORY_LIMITS = { core: 60, detail: 300 } as const
@@ -220,6 +243,9 @@ export interface MemoryRebuildResult {
 export interface MemoryAddInput extends MemoryQuery {
   kind: MemoryKind
   content: string
+  domain?: MemoryDomainId | null
+  subcategory?: MemorySubcategoryId | null
+  triggers?: string[] | null
 }
 
 export interface MemoryUpdateInput extends MemoryQuery {
@@ -284,6 +310,13 @@ export interface ModelProfile {
   apiKeyEnc: string
   temperature: number
   maxTokens?: number
+  /** 该模型支持图片输入（多模态视觉） */
+  vision?: boolean
+}
+
+export interface PersonaVoice {
+  voice: string
+  styleHint: string
 }
 
 export interface Persona {
@@ -292,6 +325,7 @@ export interface Persona {
   description: string
   systemPrompt: string
   builtin: boolean
+  voice?: PersonaVoice
 }
 
 export interface PersonaInput {
@@ -299,6 +333,7 @@ export interface PersonaInput {
   name: string
   description: string
   systemPrompt: string
+  voice?: PersonaVoice
 }
 
 export interface ImageProfile {
@@ -338,6 +373,30 @@ export interface QqStatus {
   lastMessageAt: number | null
   handled: number
   failed: number
+}
+
+export interface VoiceConfig {
+  enabled: boolean
+  baseUrl: string
+  model: string
+  apiKeyEnc?: string
+  qqEnabled: boolean
+  maxChars: number
+}
+
+export interface VoiceConfigInput extends Omit<VoiceConfig, 'apiKeyEnc'> {
+  apiKey?: string
+}
+
+export interface VoiceConfigView extends Omit<VoiceConfig, 'apiKeyEnc'> {
+  apiKeyMasked: string
+  configured: boolean
+}
+
+export interface VoiceSecret {
+  baseUrl: string
+  model: string
+  apiKey: string
 }
 
 export interface StickerCaptionConfig {
@@ -397,9 +456,11 @@ export interface AppConfig {
   imageProfiles: ImageProfile[]
   activeImageProfileId: string | null
   personas: Persona[]
+  personaVoices: Record<string, PersonaVoice>
   stickers: Sticker[]
   stickerCaption: StickerCaptionConfig
   stickerCaptions: Record<string, StickerCaption>
+  voice: VoiceConfig
   sidebarCollapsed: boolean
   wallpaper: WallpaperConfig
   qq: QqConfig
@@ -417,6 +478,7 @@ export interface ModelProfileInput {
   apiKey?: string
   temperature: number
   maxTokens?: number
+  vision?: boolean
 }
 
 export interface ImageProfileView extends Omit<ImageProfile, 'apiKeyEnc'> {
@@ -438,10 +500,11 @@ export interface ImageProfileInput {
 }
 
 export interface AppConfigView
-  extends Omit<AppConfig, 'profiles' | 'imageProfiles' | 'stickerCaption'> {
+  extends Omit<AppConfig, 'profiles' | 'imageProfiles' | 'stickerCaption' | 'voice'> {
   profiles: ModelProfileView[]
   imageProfiles: ImageProfileView[]
   stickerCaption: StickerCaptionConfigView
+  voice: VoiceConfigView
 }
 
 export interface ConversationSummary {
@@ -486,6 +549,54 @@ export const DEFAULT_QQ_CONFIG: QqConfig = {
   accessToken: '',
   listenPort: 6700,
   personaId: null
+}
+export const VOICE_PRESETS = [
+  'mimo_default',
+  '冰糖',
+  '茉莉',
+  '苏打',
+  '白桦',
+  'Mia',
+  'Chloe',
+  'Milo',
+  'Dean'
+]
+export const FALLBACK_VOICE = 'mimo_default'
+/** 官方语音模型：预置音色，或按一段文字描述设计音色 */
+export const VOICE_MODELS = [
+  { id: 'mimo-v2.5-tts', label: '预置音色' },
+  { id: 'mimo-v2.5-tts-voicedesign', label: '音色设计' }
+] as const
+/** voicedesign 用描述生成音色，请求里不能再传 voice */
+export function isVoiceDesignModel(model: string): boolean {
+  return model.trim().toLowerCase().includes('voicedesign')
+}
+/** voicedesign 未填写描述时的兜底音色描述 */
+export const DEFAULT_VOICE_DESIGN = '温柔亲切的年轻女声，吐字清晰，语速适中'
+/** 官方音色表里没有风格类音色，预设 = 受支持的音色 + 风格提示 */
+export interface VoiceStylePreset {
+  id: string
+  label: string
+  voice: string
+  styleHint: string
+}
+export const VOICE_STYLE_PRESETS: VoiceStylePreset[] = [
+  {
+    id: 'loli',
+    label: '萝莉音',
+    voice: '茉莉',
+    styleHint: '清脆、灵动、带点顽皮的幼年女声'
+  }
+]
+export const VOICE_MAX_CHARS_MIN = 30
+export const VOICE_MAX_CHARS_MAX = 500
+export const VOICE_TIMEOUT_MS = 60_000
+export const DEFAULT_VOICE_CONFIG: VoiceConfig = {
+  enabled: false,
+  baseUrl: 'https://api.xiaomimimo.com/v1',
+  model: 'mimo-v2.5-tts',
+  qqEnabled: true,
+  maxChars: 120
 }
 export const STICKER_CAPTION_TIMEOUT_MS = 60_000
 export const STICKER_CAPTION_MAX_EDGE = 768
@@ -572,9 +683,27 @@ export interface ImageErrorPayload {
   message: string
 }
 
+export interface ChatTextContentPart {
+  type: 'text'
+  text: string
+}
+
+export interface ChatImageContentPart {
+  type: 'image_url'
+  image_url: { url: string }
+}
+
+export type ChatContentPart = ChatTextContentPart | ChatImageContentPart
+
 export interface ChatRequestMessage {
   role: 'system' | 'user' | 'assistant'
-  content: string
+  /** 字符串用于纯文本；数组用于图文混排（OpenAI 兼容接口的 content parts） */
+  content: string | ChatContentPart[]
+}
+
+export interface ChatImageImportResult {
+  imported: ImageAttachment[]
+  errors: { file: string; message: string }[]
 }
 
 export interface ChatProfileSecret {
@@ -583,6 +712,27 @@ export interface ChatProfileSecret {
   apiKey: string
   temperature: number
   maxTokens?: number
+  /** 该模型是否支持图片输入；未开启时图片不会进入上下文 */
+  vision?: boolean
+}
+
+/**
+ * 本地推理服务（Ollama、LM Studio、vLLM 等）通常不校验密钥，
+ * 这类地址允许留空 API Key。
+ */
+export function isLocalBaseUrl(baseUrl: string): boolean {
+  try {
+    const host = new URL(baseUrl).hostname.toLowerCase()
+    return (
+      host === 'localhost' ||
+      host === '127.0.0.1' ||
+      host === '::1' ||
+      host === '[::1]' ||
+      host.endsWith('.localhost')
+    )
+  } catch {
+    return false
+  }
 }
 
 export interface AppApi {
@@ -611,6 +761,7 @@ export interface AppApi {
   duplicatePersona(id: string): Promise<Persona>
   listStickers(): Promise<Sticker[]>
   importStickers(): Promise<StickerImportResult>
+  importStickerFolder(): Promise<StickerImportResult>
   renameSticker(id: string, name: string): Promise<Sticker>
   deleteSticker(id: string): Promise<{ ok: true }>
   captionSticker(id: string): Promise<Sticker>
@@ -639,7 +790,9 @@ export interface AppApi {
     assistantMessageId: string
     content: string
     stickerId?: string
+    images?: ImageAttachment[]
   }): Promise<{ ok: true }>
+  pickChatImages(conversationId: string): Promise<ChatImageImportResult>
   abortChat(conversationId: string): Promise<{ ok: true }>
   onChatDelta(
     cb: (payload: { conversationId: string; messageId: string; delta: string }) => void
@@ -666,6 +819,7 @@ export interface AppApi {
   updateMemory(input: MemoryUpdateInput): Promise<MemoryMutationResult>
   deleteMemory(input: MemoryDeleteInput): Promise<{ ok: true }>
   clearMemory(input: MemoryQuery): Promise<{ ok: true }>
+  getMemoryGraph(): Promise<MemoryGraphDataset>
   onMemoryUpdated(cb: (payload: MemoryUpdatedPayload) => void): () => void
   exportMemoryArchive(): Promise<MemoryArchiveResult>
   rebuildMemoryIndex(): Promise<MemoryRebuildResult>
@@ -692,5 +846,17 @@ export interface AppApi {
   getQqStatus(): Promise<QqStatus>
   saveQqConfig(input: QqConfigInput): Promise<QqStatus>
   onQqStatus(cb: (payload: QqStatus) => void): () => void
+  saveVoiceConfig(input: VoiceConfigInput): Promise<VoiceConfigView>
+  savePersonaVoice(personaId: string, input: PersonaVoice): Promise<Persona>
+  testVoice(
+    input?: VoiceConfigInput
+  ): Promise<{ ok: boolean; message: string; sampleUrl?: string }>
+  previewVoice(
+    input: PersonaVoice
+  ): Promise<{ ok: boolean; message: string; sampleUrl?: string }>
+  synthesizeVoice(
+    conversationId: string,
+    messageId: string
+  ): Promise<VoiceAttachment>
   onConversationsChanged(cb: () => void): () => void
 }

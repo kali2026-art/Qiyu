@@ -7,6 +7,7 @@ import type {
   Conversation,
   ConversationSummary,
   DiaryEntry,
+  ImageAttachment,
   ImageProfileInput,
   ImageProfileView,
   MemoryItemInput,
@@ -16,6 +17,7 @@ import type {
   ModelProfileView,
   Persona,
   PersonaInput,
+  PersonaVoice,
   QqConfigInput,
   QqStatus,
   Sticker,
@@ -25,11 +27,14 @@ import type {
   StickerCaptionInput,
   StickerCaptionProgress,
   StickerImportResult,
+  VoiceConfigInput,
+  VoiceConfigView,
   WallpaperAsset,
   WallpaperImportResult,
   WallpaperSelection,
   WallpaperSettings
 } from '@shared/types'
+import { voiceTextLength } from '@shared/voice'
 import { newId } from '../lib/id'
 import { messagePlainText } from '../lib/plainText'
 
@@ -45,6 +50,7 @@ export type SettingsTab =
   | 'image'
   | 'personas'
   | 'stickers'
+  | 'voice'
   | 'appearance'
   | 'qq'
 
@@ -77,11 +83,14 @@ export interface ChatState {
   conversations: ConversationSummary[]
   current: Conversation | null
   streams: Record<string, StreamState>
+  voicePending: Record<string, boolean>
   imageProgress: Record<string, ImageProgressState>
   sidebarCollapsed: boolean
   settingsOpen: boolean
   settingsTab: SettingsTab
   draft: string
+  /** 待发送的图片附件（图片对话） */
+  draftImages: ImageAttachment[]
   imageMode: ComposerMode
   error: string | null
   memory: MemoryListResult | null
@@ -92,6 +101,7 @@ export interface ChatState {
   diaries: DiaryEntry[]
   diaryLoading: boolean
   diaryError: string | null
+  graphOpen: boolean
   wallpaperUsage: Record<string, number>
   qqStatus: QqStatus
   init: () => Promise<void>
@@ -114,6 +124,8 @@ export interface ChatState {
   saveMemoryFromMessage: (messageId: string) => Promise<string>
   openDiary: () => void
   closeDiary: () => void
+  openGraph: () => void
+  closeGraph: () => void
   setDiaryPersona: (personaId: string | null) => Promise<void>
   reloadDiaries: () => Promise<void>
   generateDiary: (date: string) => Promise<string | null>
@@ -140,8 +152,18 @@ export interface ChatState {
   savePersona: (input: PersonaInput) => Promise<Persona>
   deletePersona: (id: string) => Promise<void>
   duplicatePersona: (id: string) => Promise<Persona>
+  saveVoiceConfig: (input: VoiceConfigInput) => Promise<VoiceConfigView>
+  savePersonaVoice: (personaId: string, input: PersonaVoice) => Promise<Persona>
+  testVoice: (
+    input?: VoiceConfigInput
+  ) => Promise<{ ok: boolean; message: string; sampleUrl?: string }>
+  previewVoice: (
+    input: PersonaVoice
+  ) => Promise<{ ok: boolean; message: string; sampleUrl?: string }>
+  synthesizeVoice: (conversationId: string, messageId: string) => Promise<void>
   reloadStickers: () => Promise<void>
   importStickers: () => Promise<StickerImportResult>
+  importStickerFolder: () => Promise<StickerImportResult>
   renameSticker: (id: string, name: string) => Promise<Sticker>
   deleteSticker: (id: string) => Promise<void>
   captionSticker: (id: string) => Promise<Sticker>
@@ -167,6 +189,8 @@ export interface ChatState {
   reloadQqStatus: () => Promise<void>
   saveQqConfig: (input: QqConfigInput) => Promise<QqStatus>
   setDraft: (draft: string) => void
+  pickDraftImages: () => Promise<void>
+  removeDraftImage: (id: string) => void
   openSettings: () => void
   openAppearanceSettings: () => void
   closeSettings: () => void
@@ -214,6 +238,8 @@ function isBusy(state: ChatState): boolean {
   )
 }
 
+let conversationSelectionVersion = 0
+
 const WALLPAPER_SAVE_DELAY = 240
 let wallpaperSaveTimer: ReturnType<typeof setTimeout> | null = null
 
@@ -236,11 +262,13 @@ export const useChatStore = create<ChatState>((set, get) => ({
   conversations: [],
   current: null,
   streams: {},
+  voicePending: {},
   imageProgress: {},
   sidebarCollapsed: false,
   settingsOpen: false,
   settingsTab: 'models',
   draft: '',
+  draftImages: [],
   imageMode: 'chat',
   error: null,
   memory: null,
@@ -251,6 +279,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
   diaries: [],
   diaryLoading: false,
   diaryError: null,
+  graphOpen: false,
   wallpaperUsage: {},
   qqStatus: {
     running: false,
@@ -308,6 +337,13 @@ export const useChatStore = create<ChatState>((set, get) => ({
         }
       })
       void get().reloadConversations()
+
+      // 语音开启且长度在阈值内时，文字落定后再补合成语音
+      const voiceConfig = get().config?.voice
+      if (!voiceConfig?.enabled) return
+      const length = voiceTextLength(content)
+      if (length <= 0 || length > voiceConfig.maxChars) return
+      void get().synthesizeVoice(conversationId, messageId)
     })
 
     window.api.onChatError(({ conversationId, messageId, code, message, content }) => {
@@ -471,7 +507,12 @@ export const useChatStore = create<ChatState>((set, get) => ({
       return
     }
 
+    const version = ++conversationSelectionVersion
     const conversation = await window.api.createConversation(profile.id, null)
+    if (version !== conversationSelectionVersion) {
+      await get().reloadConversations()
+      return
+    }
 
     set((state) => ({
       conversations: [
@@ -485,6 +526,8 @@ export const useChatStore = create<ChatState>((set, get) => ({
         ...state.conversations
       ],
       current: conversation,
+      graphOpen: false,
+      draftImages: [],
       error: null
     }))
 
@@ -492,9 +535,14 @@ export const useChatStore = create<ChatState>((set, get) => ({
   },
 
   selectConversation: async (id) => {
-    if (get().current?.id === id) return
+    const version = ++conversationSelectionVersion
+    if (get().current?.id === id) {
+      if (get().graphOpen) set({ graphOpen: false })
+      return
+    }
 
     const conversation = await window.api.getConversation(id)
+    if (version !== conversationSelectionVersion) return
     const stream = get().streams[id]
 
     set({
@@ -507,6 +555,8 @@ export const useChatStore = create<ChatState>((set, get) => ({
         : conversation,
       memory: null,
       memoryError: null,
+      graphOpen: false,
+      draftImages: [],
       error: null
     })
 
@@ -531,6 +581,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
   },
 
   deleteConversation: async (id) => {
+    ++conversationSelectionVersion
     await window.api.deleteConversation(id)
 
     set((state) => {
@@ -576,7 +627,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
   },
 
   openMemory: () => {
-    set({ memoryOpen: true })
+    set({ memoryOpen: true, graphOpen: false })
     void get().reloadMemory()
   },
 
@@ -711,11 +762,17 @@ export const useChatStore = create<ChatState>((set, get) => ({
 
   openDiary: () => {
     const personaId = get().current?.personaId ?? null
-    set({ diaryOpen: true, diaryPersonaId: personaId })
+    set({ diaryOpen: true, diaryPersonaId: personaId, graphOpen: false })
     void get().reloadDiaries()
   },
 
   closeDiary: () => set({ diaryOpen: false }),
+
+  openGraph: () => {
+    set({ graphOpen: true, diaryOpen: false, memoryOpen: false })
+  },
+
+  closeGraph: () => set({ graphOpen: false }),
 
   setDiaryPersona: async (personaId) => {
     if (get().diaryPersonaId === personaId) return
@@ -804,7 +861,9 @@ export const useChatStore = create<ChatState>((set, get) => ({
     await window.api.setConversationProfile(current.id, profileId)
 
     set((state) => ({
-      current: state.current ? { ...state.current, profileId } : null,
+      current: state.current?.id === current.id
+        ? { ...state.current, profileId }
+        : state.current,
       conversations: state.conversations.map((item) =>
         item.id === current.id ? { ...item, profileId } : item
       )
@@ -818,7 +877,9 @@ export const useChatStore = create<ChatState>((set, get) => ({
     await window.api.setConversationPersona(current.id, personaId)
 
     set((state) => ({
-      current: state.current ? { ...state.current, personaId } : null,
+      current: state.current?.id === current.id
+        ? { ...state.current, personaId }
+        : state.current,
       conversations: state.conversations.map((item) =>
         item.id === current.id ? { ...item, personaId } : item
       )
@@ -882,12 +943,65 @@ export const useChatStore = create<ChatState>((set, get) => ({
     return persona
   },
 
+  saveVoiceConfig: async (input) => {
+    const view = await window.api.saveVoiceConfig(input)
+    await get().reloadConfig()
+    return view
+  },
+
+  savePersonaVoice: async (personaId, input) => {
+    const persona = await window.api.savePersonaVoice(personaId, input)
+    await get().reloadConfig()
+    return persona
+  },
+
+  testVoice: (input) => window.api.testVoice(input),
+
+  previewVoice: (input) => window.api.previewVoice(input),
+
+  synthesizeVoice: async (conversationId, messageId) => {
+    set((state) => ({
+      voicePending: { ...state.voicePending, [messageId]: true }
+    }))
+
+    const clearPending = (): void => {
+      set((state) => {
+        const voicePending = { ...state.voicePending }
+        delete voicePending[messageId]
+        return { voicePending }
+      })
+    }
+
+    try {
+      const voice = await window.api.synthesizeVoice(conversationId, messageId)
+      set((state) => ({
+        current:
+          state.current?.id === conversationId
+            ? patchMessage(state.current, messageId, (message) => ({
+                ...message,
+                voice
+              }))
+            : state.current
+      }))
+    } catch {
+      // 合成失败只影响语音条，不打断对话
+    } finally {
+      clearPending()
+    }
+  },
+
   reloadStickers: async () => {
     set({ stickers: await window.api.listStickers() })
   },
 
   importStickers: async () => {
     const result = await window.api.importStickers()
+    await get().reloadStickers()
+    return result
+  },
+
+  importStickerFolder: async () => {
+    const result = await window.api.importStickerFolder()
     await get().reloadStickers()
     return result
   },
@@ -1012,6 +1126,48 @@ export const useChatStore = create<ChatState>((set, get) => ({
   },
 
   setDraft: (draft) => set({ draft }),
+
+  pickDraftImages: async () => {
+    const state = get()
+    // 对话可能单独指定模型，能力判断以当前对话的配置为准
+    const profile =
+      state.config?.profiles.find(
+        (item) => item.id === (state.current?.profileId ?? state.activeProfile?.id)
+      ) ?? state.activeProfile
+    if (!profile || !profile.vision) {
+      set({ settingsOpen: true, settingsTab: 'models' })
+      return
+    }
+
+    let current = state.current
+    if (!current) {
+      await get().createConversation()
+      current = get().current
+    }
+    if (!current) return
+
+    try {
+      const result = await window.api.pickChatImages(current.id)
+      if (result.imported.length === 0) {
+        if (result.errors.length > 0) {
+          set({ error: result.errors[0].message })
+        }
+        return
+      }
+      set((prev) => ({
+        draftImages: [...prev.draftImages, ...result.imported].slice(0, 4),
+        error: null
+      }))
+    } catch (error) {
+      set({ error: errorText(error) })
+    }
+  },
+
+  removeDraftImage: (id) =>
+    set((state) => ({
+      draftImages: state.draftImages.filter((image) => image.id !== id)
+    })),
+
   openSettings: () => set({ settingsOpen: true, settingsTab: 'models' }),
   openAppearanceSettings: () => {
     set({ settingsOpen: true, settingsTab: 'appearance' })
@@ -1021,7 +1177,8 @@ export const useChatStore = create<ChatState>((set, get) => ({
 
   sendMessage: async (content) => {
     const text = content.trim()
-    if (!text) return
+    const draftImages = get().draftImages
+    if (!text && draftImages.length === 0) return
 
     if (text.startsWith('/image ')) {
       await get().generateImage(text.slice('/image '.length))
@@ -1046,7 +1203,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
     }
     if (!current || isBusy(get())) return
 
-    set({ draft: '' })
+    set({ draft: '', draftImages: [] })
 
     await runTurn({
       conversation: current,
@@ -1055,11 +1212,13 @@ export const useChatStore = create<ChatState>((set, get) => ({
         role: 'user',
         kind: 'text',
         content: text,
+        ...(draftImages.length > 0 ? { images: draftImages } : {}),
         personaId: current.personaId,
         status: 'done',
         createdAt: Date.now()
       },
       content: text,
+      images: draftImages.length > 0 ? draftImages : undefined,
       truncateAt: current.messages.length
     })
   },
@@ -1131,6 +1290,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
       conversation: current,
       userMessage,
       content: userMessage.content,
+      images: userMessage.images,
       truncateAt: userIndex
     })
   },
@@ -1162,6 +1322,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
       conversation: current,
       userMessage,
       content: text,
+      images: userMessage.images,
       truncateAt: userIndex
     })
   },
@@ -1293,6 +1454,7 @@ interface TurnInput {
   userMessage: ChatMessage
   content: string
   stickerId?: string
+  images?: ImageAttachment[]
   truncateAt: number
 }
 
@@ -1307,6 +1469,7 @@ async function runTurn({
   userMessage,
   content,
   stickerId,
+  images,
   truncateAt
 }: TurnInput): Promise<void> {
   const assistantMessageId = newId()
@@ -1342,7 +1505,8 @@ async function runTurn({
       userMessageId: userMessage.id,
       assistantMessageId,
       content,
-      stickerId
+      stickerId,
+      images
     })
     await useChatStore.getState().reloadConversations()
   } catch (error) {

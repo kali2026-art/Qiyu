@@ -13,6 +13,7 @@ import type {
   ModelProfileView,
   Persona,
   PersonaInput,
+  PersonaVoice,
   QqConfig,
   QqConfigInput,
   Sticker,
@@ -21,6 +22,10 @@ import type {
   StickerCaptionConfigInput,
   StickerCaptionConfigView,
   StickerCaptionSecret,
+  VoiceConfig,
+  VoiceConfigInput,
+  VoiceConfigView,
+  VoiceSecret,
   WallpaperAsset,
   WallpaperConfig,
   WallpaperPosition,
@@ -30,7 +35,11 @@ import type {
 import {
   DEFAULT_QQ_CONFIG,
   DEFAULT_STICKER_CAPTION_CONFIG,
+  DEFAULT_VOICE_CONFIG,
   DEFAULT_WALLPAPER_SETTINGS,
+  isLocalBaseUrl,
+  VOICE_MAX_CHARS_MAX,
+  VOICE_MAX_CHARS_MIN,
   WALLPAPER_BLUR_MAX,
   WALLPAPER_POSITIONS,
   WALLPAPER_SCRIM_MAX,
@@ -43,6 +52,7 @@ import { validateImageProfileInput } from '../image/validate'
 import {
   copyPersonaName,
   isBuiltinPersonaId,
+  normalizePersonaVoice,
   validatePersonaInput
 } from '../personas/validate'
 
@@ -70,9 +80,11 @@ function defaultConfig(): AppConfig {
     imageProfiles: [],
     activeImageProfileId: null,
     personas: [],
+    personaVoices: {},
     stickers: [],
     stickerCaption: { ...DEFAULT_STICKER_CAPTION_CONFIG },
     stickerCaptions: {},
+    voice: { ...DEFAULT_VOICE_CONFIG },
     sidebarCollapsed: false,
     wallpaper: {
       defaultSelection: null,
@@ -221,6 +233,68 @@ function normalizeStickerCaptions(raw: unknown): Record<string, StickerCaption> 
   return result
 }
 
+function normalizeVoiceConfig(raw: unknown): VoiceConfig {
+  const value = (raw && typeof raw === 'object' ? raw : {}) as Partial<VoiceConfig>
+  const baseUrl =
+    typeof value.baseUrl === 'string' && /^https?:\/\//i.test(value.baseUrl.trim())
+      ? value.baseUrl.trim().replace(/\/+$/, '')
+      : DEFAULT_VOICE_CONFIG.baseUrl
+  const model =
+    typeof value.model === 'string' && value.model.trim()
+      ? value.model.trim()
+      : DEFAULT_VOICE_CONFIG.model
+  const apiKeyEnc =
+    typeof value.apiKeyEnc === 'string' && value.apiKeyEnc ? value.apiKeyEnc : undefined
+  const maxChars =
+    typeof value.maxChars === 'number' && Number.isFinite(value.maxChars)
+      ? Math.round(value.maxChars)
+      : DEFAULT_VOICE_CONFIG.maxChars
+  return {
+    enabled: value.enabled === true,
+    baseUrl,
+    model,
+    apiKeyEnc,
+    qqEnabled: value.qqEnabled !== false,
+    maxChars: clamp(maxChars, VOICE_MAX_CHARS_MIN, VOICE_MAX_CHARS_MAX)
+  }
+}
+
+function normalizePersonaVoices(raw: unknown): Record<string, PersonaVoice> {
+  if (!raw || typeof raw !== 'object') return {}
+  const result: Record<string, PersonaVoice> = {}
+  for (const [id, item] of Object.entries(raw as Record<string, unknown>)) {
+    if (!id) continue
+    const voice = normalizePersonaVoice(item)
+    if (voice) result[id] = voice
+  }
+  return result
+}
+
+function normalizePersonas(raw: unknown): Persona[] {
+  if (!Array.isArray(raw)) return []
+  return raw
+    .filter(
+      (persona): persona is Persona =>
+        !!persona &&
+        typeof persona.id === 'string' &&
+        typeof persona.name === 'string' &&
+        typeof persona.systemPrompt === 'string'
+    )
+    .map((persona) => {
+      const voice = normalizePersonaVoice(persona.voice)
+      const result: Persona = {
+        id: persona.id,
+        name: persona.name,
+        description:
+          typeof persona.description === 'string' ? persona.description : '',
+        systemPrompt: persona.systemPrompt,
+        builtin: false
+      }
+      if (voice) result.voice = voice
+      return result
+    })
+}
+
 function normalizeConfig(raw: unknown): AppConfig {
   const base = defaultConfig()
   if (!raw || typeof raw !== 'object') return base
@@ -236,7 +310,7 @@ function normalizeConfig(raw: unknown): AppConfig {
   const imageProfiles = Array.isArray(data.imageProfiles)
     ? (data.imageProfiles as ImageProfile[])
     : []
-  const personas = Array.isArray(data.personas) ? data.personas : []
+  const personas = normalizePersonas(data.personas)
   const activeProfileId = profiles.some(
     (profile) => profile.id === data.activeProfileId
   )
@@ -255,9 +329,11 @@ function normalizeConfig(raw: unknown): AppConfig {
     imageProfiles,
     activeImageProfileId,
     personas,
+    personaVoices: normalizePersonaVoices(data.personaVoices),
     stickers: Array.isArray(data.stickers) ? data.stickers : [],
     stickerCaption: normalizeStickerCaptionConfig(data.stickerCaption),
     stickerCaptions: normalizeStickerCaptions(data.stickerCaptions),
+    voice: normalizeVoiceConfig(data.voice),
     sidebarCollapsed: data.sidebarCollapsed === true,
     wallpaper: normalizeWallpaperConfig(data.wallpaper),
     qq: normalizeQqConfig(
@@ -306,7 +382,8 @@ export class ConfigStore {
       imageProfiles: this.config.imageProfiles.map((profile) =>
         this.toImageView(profile)
       ),
-      stickerCaption: this.getStickerCaptionView()
+      stickerCaption: this.getStickerCaptionView(),
+      voice: this.getVoiceView()
     }
   }
 
@@ -324,11 +401,15 @@ export class ConfigStore {
       return {
         baseUrl: profile.baseUrl,
         model: profile.model,
-        apiKey: this.safeStorage.decryptString(
-          Buffer.from(profile.apiKeyEnc, 'base64')
-        ),
+        // 本地服务允许不配置密钥，空密文按空字符串处理
+        apiKey: profile.apiKeyEnc
+          ? this.safeStorage.decryptString(
+              Buffer.from(profile.apiKeyEnc, 'base64')
+            )
+          : '',
         temperature: profile.temperature,
-        maxTokens: profile.maxTokens
+        maxTokens: profile.maxTokens,
+        vision: profile.vision === true
       }
     } catch {
       return null
@@ -355,6 +436,9 @@ export class ConfigStore {
       apiKeyEnc = this.safeStorage.encryptString(apiKey).toString('base64')
     } else if (existing) {
       apiKeyEnc = existing.apiKeyEnc
+    } else if (isLocalBaseUrl(baseUrl)) {
+      // 本地推理服务不校验密钥，允许留空
+      apiKeyEnc = ''
     } else {
       throw new Error('请填写 API Key')
     }
@@ -369,7 +453,8 @@ export class ConfigStore {
       maxTokens:
         input.maxTokens && input.maxTokens > 0
           ? Math.floor(input.maxTokens)
-          : undefined
+          : undefined,
+      vision: input.vision === true
     }
 
     if (existing) {
@@ -671,8 +756,107 @@ export class ConfigStore {
     return { ...this.config.qq }
   }
 
+  getVoiceConfig(): VoiceConfig {
+    return { ...this.config.voice }
+  }
+
+  getVoiceSecret(): VoiceSecret | null {
+    const config = this.config.voice
+    if (!config.apiKeyEnc) return null
+    try {
+      return {
+        baseUrl: config.baseUrl,
+        model: config.model,
+        apiKey: this.safeStorage.decryptString(
+          Buffer.from(config.apiKeyEnc, 'base64')
+        )
+      }
+    } catch {
+      return null
+    }
+  }
+
+  getVoiceView(): VoiceConfigView {
+    const config = this.config.voice
+    return {
+      enabled: config.enabled,
+      baseUrl: config.baseUrl,
+      model: config.model,
+      qqEnabled: config.qqEnabled,
+      maxChars: config.maxChars,
+      apiKeyMasked: this.mask(config.apiKeyEnc),
+      configured: !!config.apiKeyEnc
+    }
+  }
+
+  async saveVoiceConfig(input: VoiceConfigInput): Promise<VoiceConfigView> {
+    const baseUrl = input.baseUrl.trim().replace(/\/+$/, '')
+    if (!/^https?:\/\//i.test(baseUrl)) {
+      throw new Error('请填写正确的语音服务 Base URL')
+    }
+    const model = input.model.trim()
+    if (!model) throw new Error('请填写语音模型 ID')
+    const maxChars = Math.round(input.maxChars)
+    if (
+      !Number.isFinite(maxChars) ||
+      maxChars < VOICE_MAX_CHARS_MIN ||
+      maxChars > VOICE_MAX_CHARS_MAX
+    ) {
+      throw new Error(
+        `语音字数阈值需在 ${VOICE_MAX_CHARS_MIN}-${VOICE_MAX_CHARS_MAX} 之间`
+      )
+    }
+
+    const apiKey = (input.apiKey ?? '').trim()
+    let apiKeyEnc = this.config.voice.apiKeyEnc
+    if (apiKey) {
+      if (!this.safeStorage.isEncryptionAvailable()) {
+        throw new Error('当前系统不支持安全存储，无法保存密钥')
+      }
+      apiKeyEnc = this.safeStorage.encryptString(apiKey).toString('base64')
+    }
+
+    this.config.voice = {
+      enabled: input.enabled === true,
+      baseUrl,
+      model,
+      apiKeyEnc,
+      qqEnabled: input.qqEnabled !== false,
+      maxChars
+    }
+    await this.persist()
+    return this.getVoiceView()
+  }
+
+  async savePersonaVoice(
+    personaId: string,
+    input: PersonaVoice
+  ): Promise<Persona> {
+    if (!this.getPersona(personaId)) throw new Error('人格不存在')
+    const voice = normalizePersonaVoice(input)
+
+    if (isBuiltinPersonaId(personaId)) {
+      if (voice) this.config.personaVoices[personaId] = voice
+      else delete this.config.personaVoices[personaId]
+    } else {
+      const index = this.config.personas.findIndex(
+        (persona) => persona.id === personaId
+      )
+      const persona = this.config.personas[index]
+      if (voice) persona.voice = voice
+      else delete persona.voice
+    }
+
+    await this.persist()
+    return this.getPersona(personaId) as Persona
+  }
+
   getAllPersonas(): Persona[] {
-    return [...BUILTIN_PERSONAS, ...this.config.personas]
+    const overrides = this.config.personaVoices
+    return [...BUILTIN_PERSONAS, ...this.config.personas].map((persona) => {
+      const voice = overrides[persona.id] ?? persona.voice
+      return voice ? { ...persona, voice: { ...voice } } : { ...persona }
+    })
   }
 
   getPersona(id: string | null | undefined): Persona | null {
@@ -702,6 +886,8 @@ export class ConfigStore {
       systemPrompt: clean.systemPrompt,
       builtin: false
     }
+    const voice = clean.voice
+    if (voice) persona.voice = { ...voice }
 
     if (existing) {
       this.config.personas[this.config.personas.indexOf(existing)] = persona
@@ -721,6 +907,7 @@ export class ConfigStore {
       (persona) => persona.id !== id
     )
     if (this.config.qq.personaId === id) this.config.qq.personaId = null
+    delete this.config.personaVoices[id]
     await this.persist()
   }
 
@@ -731,7 +918,8 @@ export class ConfigStore {
     return this.savePersona({
       name: copyPersonaName(source.name),
       description: source.description,
-      systemPrompt: source.systemPrompt
+      systemPrompt: source.systemPrompt,
+      voice: source.voice ? { ...source.voice } : undefined
     })
   }
 

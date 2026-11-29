@@ -26,6 +26,7 @@ export interface StickersTabProps {
   captionConfig: StickerCaptionConfigView
   captionProgress: StickerCaptionProgress | null
   onImport: () => Promise<StickerImportResult>
+  onImportFolder: () => Promise<StickerImportResult>
   onRename: (id: string, name: string) => Promise<Sticker>
   onDelete: (id: string) => Promise<void>
   onCaption: (id: string) => Promise<Sticker>
@@ -72,6 +73,7 @@ export default function StickersTab({
   captionConfig,
   captionProgress,
   onImport,
+  onImportFolder,
   onRename,
   onDelete,
   onCaption,
@@ -129,7 +131,9 @@ export default function StickersTab({
     captionProgress !== null && captionProgress.done < captionProgress.total
   const captioning = busy || captionRunning
 
-  async function handleImport(): Promise<void> {
+  async function runImport(
+    action: () => Promise<StickerImportResult>
+  ): Promise<void> {
     if (busy) return
     setBusy(true)
     setNotice(null)
@@ -137,7 +141,7 @@ export default function StickersTab({
     setConfirmingId(null)
 
     try {
-      const result = await onImport()
+      const result = await action()
       if (result.imported.length === 0 && result.errors.length === 0) return
 
       const lines: string[] = []
@@ -436,17 +440,27 @@ export default function StickersTab({
           <div>
             <h3 className="text-sm font-medium">表情包</h3>
             <p className="mt-1 text-xs text-ink-tertiary">
-              支持 PNG / JPG / GIF / WebP，单个不超过 5MB。
+              支持 PNG / JPG / GIF / WebP，单个不超过 5MB；导入文件夹会读取其中的图片。
             </p>
           </div>
-          <button
-            type="button"
-            disabled={busy}
-            onClick={() => void handleImport()}
-            className="glass-field interactive rounded-lg px-3 py-1.5 text-sm hover:text-ink disabled:opacity-50"
-          >
-            导入表情包
-          </button>
+          <div className="flex shrink-0 gap-2">
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => void runImport(onImport)}
+              className="glass-field interactive rounded-lg px-3 py-1.5 text-sm hover:text-ink disabled:opacity-50"
+            >
+              导入表情包
+            </button>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => void runImport(onImportFolder)}
+              className="glass-field interactive rounded-lg px-3 py-1.5 text-sm hover:text-ink disabled:opacity-50"
+            >
+              导入文件夹
+            </button>
+          </div>
         </div>
 
         {notice && (

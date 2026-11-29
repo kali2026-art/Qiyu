@@ -1,3 +1,4 @@
+import { AppError } from '../errors'
 import { randomUUID } from 'node:crypto'
 import { readdir } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -83,7 +84,7 @@ export class ConversationRepo {
     const conversation = await this.queue.run(id, () =>
       readJson<Conversation>(file)
     )
-    if (!conversation) throw new Error('会话不存在')
+    if (!conversation) throw new AppError('not_found', '会话不存在')
     return this.normalize(conversation).conversation
   }
 
@@ -109,7 +110,7 @@ export class ConversationRepo {
     const file = this.fileOf(id)
     return this.queue.run(id, async () => {
       const conversation = await readJson<Conversation>(file)
-      if (!conversation) throw new Error('会话不存在')
+      if (!conversation) throw new AppError('not_found', '会话不存在')
       conversation.title = title
       await atomicWriteJson(file, conversation)
       return this.toSummary(conversation)
@@ -183,7 +184,7 @@ export class ConversationRepo {
     const file = this.fileOf(id)
     return this.queue.run(id, async () => {
       const conversation = await readJson<Conversation>(file)
-      if (!conversation) throw new Error('会话不存在')
+      if (!conversation) throw new AppError('not_found', '会话不存在')
       fn(conversation)
       conversation.updatedAt = Date.now()
       await atomicWriteJson(file, conversation)

@@ -84,6 +84,7 @@ function applyMerge(
   )
   const category =
     existing.domain && existing.subcategory ? {} : categoryOf(candidate)
+  const dominantEmotion = candidate.dominantEmotion ?? existing.dominantEmotion
 
   return {
     ...existing,
@@ -94,6 +95,10 @@ function applyMerge(
     confidence: Math.max(base.confidence, incoming.confidence),
     ...(triggers ? { triggers } : {}),
     ...(emotion > 0 ? { emotionalIntensity: emotion } : {}),
+    ...(dominantEmotion ? { dominantEmotion } : {}),
+    // 又被重新提到，说明细节刚被验证过，保留度回满
+    detailRetention: 100,
+    lastRecalledAt: now,
     updatedAt: now
   }
 }
@@ -221,6 +226,11 @@ export function mergeExtractedItems(
       ...(candidate.emotion !== undefined
         ? { emotionalIntensity: candidate.emotion }
         : {}),
+      ...(candidate.dominantEmotion
+        ? { dominantEmotion: candidate.dominantEmotion }
+        : {}),
+      recallCount: 0,
+      detailRetention: 100,
       ...(candidate.triggers ? { triggers: candidate.triggers } : {}),
       ...(input.turnIndex !== undefined
         ? { sourceTurnIndex: input.turnIndex }

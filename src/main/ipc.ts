@@ -1,8 +1,9 @@
 import { dialog, ipcMain, nativeImage, shell, type BrowserWindow } from 'electron'
-import { readFile } from 'node:fs/promises'
-import { extname, resolve, sep } from 'node:path'
+import { readdir, readFile } from 'node:fs/promises'
+import { extname, join, resolve, sep } from 'node:path'
 import type {
   DiaryUpdateInput,
+  ImageAttachment,
   ImageGenerateInput,
   ImageProfileInput,
   MemoryAddInput,
@@ -13,13 +14,15 @@ import type {
   MemoryUpdateInput,
   ModelProfileInput,
   PersonaInput,
+  PersonaVoice,
   QqConfigInput,
   StickerCaptionConfigInput,
   StickerCaptionInput,
+  VoiceConfigInput,
   WallpaperSelection,
   WallpaperSettings
 } from '../shared/types'
-import { STICKER_CAPTION_MAX_EDGE } from '../shared/types'
+import { isLocalBaseUrl, STICKER_CAPTION_MAX_EDGE } from '../shared/types'
 import type { TurnService } from './chat/turn'
 import type { DiaryService } from './diary/service'
 import { AppError, mapFetchError } from './errors'
@@ -29,7 +32,9 @@ import {
   testImageConnection
 } from './image/connect'
 import { ImageService } from './image/service'
+import { importChatImages } from './image/upload'
 import { createMemoryHandlers } from './memory/handlers'
+import { loadMemoryGraph } from './memory/graph'
 import type { MemoryStore } from './memory/store'
 import { BUILTIN_PERSONAS } from './personas/builtin'
 import type { QqService } from './qq/service'
@@ -38,6 +43,7 @@ import { normalizeWallpaperSelection } from './storage/config'
 import type { ConversationRepo } from './storage/conversations'
 import { StickerCaptioner } from './stickers/captioner'
 import type { StickerService } from './stickers/service'
+import type { VoiceService } from './voice/service'
 import type { WallpaperService } from './wallpaper/service'
 
 export interface IpcDeps {
@@ -46,6 +52,7 @@ export interface IpcDeps {
   turnService: TurnService
   qqService: QqService
   stickerService: StickerService
+  voiceService: VoiceService
   wallpaperService: WallpaperService
   tintTitleBar: (selection: WallpaperSelection | null) => void
   memoryStore: MemoryStore
@@ -62,6 +69,7 @@ interface ChatSendInput {
   assistantMessageId: string
   content: string
   stickerId?: string
+  images?: ImageAttachment[]
 }
 
 const STICKER_MIME: Record<string, string> = {
@@ -105,6 +113,7 @@ export function registerIpc(deps: IpcDeps): void {
     turnService,
     qqService,
     stickerService,
+    voiceService,
     wallpaperService,
     tintTitleBar,
     memoryStore,
@@ -176,13 +185,16 @@ export function registerIpc(deps: IpcDeps): void {
     async (_event, input: ModelProfileInput) => {
       const stored = input.id ? configStore.getProfileSecret(input.id) : null
       const apiKey = input.apiKey?.trim() || stored?.apiKey || ''
-      if (!apiKey) return { ok: false, message: '请填写 API Key' }
+      // 本地推理服务通常不校验密钥，允许空密钥直接探测
+      if (!apiKey && !isLocalBaseUrl(input.baseUrl)) {
+        return { ok: false, message: '请填写 API Key' }
+      }
 
       try {
         const response = await fetch(
           `${input.baseUrl.replace(/\/+$/, '')}/models`,
           {
-            headers: { Authorization: `Bearer ${apiKey}` },
+            headers: apiKey ? { Authorization: `Bearer ${apiKey}` } : {},
             signal: AbortSignal.timeout(15_000)
           }
         )
@@ -211,6 +223,50 @@ export function registerIpc(deps: IpcDeps): void {
     (_event, { id }: { id: string }) => configStore.duplicatePersona(id)
   )
 
+  ipcMain.handle('voice:saveConfig', (_event, input: VoiceConfigInput) =>
+    configStore.saveVoiceConfig(input)
+  )
+
+  ipcMain.handle(
+    'voice:savePersonaVoice',
+    (_event, { personaId, voice, styleHint }: { personaId: string } & PersonaVoice) =>
+      configStore.savePersonaVoice(personaId, { voice, styleHint })
+  )
+
+  ipcMain.handle('voice:test', (_event, input?: VoiceConfigInput) =>
+    voiceService.test(input)
+  )
+
+  ipcMain.handle('voice:preview', (_event, input: PersonaVoice) =>
+    voiceService.preview(input)
+  )
+
+  ipcMain.handle(
+    'voice:synthesize',
+    async (
+      _event,
+      { conversationId, messageId }: { conversationId: string; messageId: string }
+    ) => {
+      const conversation = await repo.get(conversationId)
+      const message = conversation.messages.find((item) => item.id === messageId)
+      if (!message) throw new AppError('not_found', '消息不存在')
+      if (message.role !== 'assistant' || message.status !== 'done') {
+        throw new AppError('server', '只能朗读已完成的回复')
+      }
+
+      const attachment = await voiceService.synthesize({
+        text: message.content,
+        personaId: message.personaId ?? conversation.personaId
+      })
+
+      await repo.mutate(conversationId, (draft) => {
+        const target = draft.messages.find((item) => item.id === messageId)
+        if (target) target.voice = attachment
+      })
+      return attachment
+    }
+  )
+
   ipcMain.handle('sticker:list', () => stickerService.list())
 
   ipcMain.handle('sticker:import', async () => {
@@ -225,6 +281,34 @@ export function registerIpc(deps: IpcDeps): void {
       return { imported: [], errors: [] }
     }
     const imported = await stickerService.import(result.filePaths)
+    if (imported.imported.length > 0) {
+      void captioner
+        .captionMany({ ids: imported.imported.map((sticker) => sticker.id) })
+        .catch(() => undefined)
+    }
+    return imported
+  })
+
+  ipcMain.handle('sticker:import-folder', async () => {
+    const picked = await dialog.showOpenDialog({
+      title: '导入表情包文件夹',
+      properties: ['openDirectory']
+    })
+    if (picked.canceled || picked.filePaths.length === 0) {
+      return { imported: [], errors: [] }
+    }
+    const dir = picked.filePaths[0]
+    const entries = await readdir(dir, { withFileTypes: true })
+    const files = entries
+      .filter(
+        (entry) =>
+          entry.isFile() && /\.(png|jpe?g|gif|webp)$/i.test(entry.name)
+      )
+      .map((entry) => join(dir, entry.name))
+      .sort()
+    if (files.length === 0) return { imported: [], errors: [] }
+
+    const imported = await stickerService.import(files)
     if (imported.imported.length > 0) {
       void captioner
         .captionMany({ ids: imported.imported.map((sticker) => sticker.id) })
@@ -459,7 +543,7 @@ export function registerIpc(deps: IpcDeps): void {
     return { ok: true }
   })
 
-  const memoryHandlers = createMemoryHandlers(memoryStore)
+  const memoryHandlers = createMemoryHandlers(memoryStore, (scope) => send('memory:updated', scope))
 
   ipcMain.handle('memory:list', (_event, input: MemoryQuery) =>
     memoryHandlers.list(input)
@@ -475,6 +559,9 @@ export function registerIpc(deps: IpcDeps): void {
   )
   ipcMain.handle('memory:clear', (_event, input: MemoryQuery) =>
     memoryHandlers.clear(input)
+  )
+  ipcMain.handle('memory:graph', () =>
+    loadMemoryGraph({ memoryStore, repo, configStore })
   )
   ipcMain.handle('memory:exportArchive', () => exportArchive())
   ipcMain.handle('memory:rebuildIndex', () => rebuildIndex())
@@ -507,6 +594,24 @@ export function registerIpc(deps: IpcDeps): void {
     await turnService.start(input)
     return { ok: true }
   })
+
+  ipcMain.handle(
+    'chat:image:pick',
+    async (_event, { conversationId }: { conversationId: string }) => {
+      await repo.get(conversationId)
+      const picked = await dialog.showOpenDialog({
+        title: '选择图片',
+        properties: ['openFile', 'multiSelections'],
+        filters: [
+          { name: '图片', extensions: ['png', 'jpg', 'jpeg', 'webp', 'gif'] }
+        ]
+      })
+      if (picked.canceled || picked.filePaths.length === 0) {
+        return { imported: [], errors: [] }
+      }
+      return importChatImages(picked.filePaths, imagesRoot, conversationId)
+    }
+  )
 
   ipcMain.handle(
     'image:generate',

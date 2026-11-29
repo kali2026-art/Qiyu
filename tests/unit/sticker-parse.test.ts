@@ -34,10 +34,27 @@ describe('parseStickerTokens', () => {
     expect(result[0]).toMatchObject({ type: 'sticker', sticker: { name: 'Smile' } })
   })
 
-  it('未知名称保持原样', () => {
-    expect(parseStickerTokens('[sticker:未知]', { stickers })).toEqual([
-      { type: 'text', text: '[sticker:未知]' }
+  it('未知名称被剔除', () => {
+    expect(parseStickerTokens('前面[sticker:未知]后面', { stickers })).toEqual([
+      { type: 'text', text: '前面' },
+      { type: 'text', text: '后面' }
     ])
+  })
+
+  it('名称漏写编号前缀时按归一化名称匹配', () => {
+    const owned = [sticker('01-早呀'), sticker('mmexport1792')]
+    const result = parseStickerTokens('早[sticker:早呀]', { stickers: owned })
+
+    expect(result[1]).toMatchObject({
+      type: 'sticker',
+      sticker: { name: '01-早呀' }
+    })
+  })
+
+  it('归一化后重名时不猜测', () => {
+    const owned = [sticker('01-早呀'), sticker('02-早呀')]
+
+    expect(parseStickerTokens('[sticker:早呀]', { stickers: owned })).toEqual([])
   })
 
   it('跳过行内代码', () => {

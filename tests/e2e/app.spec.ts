@@ -412,6 +412,19 @@ test('助手回复中的表情标记渲染为图片', async () => {
   launched = await launchApp()
   const { page } = launched
   await configureModel(page, fakeModel.baseUrl)
+  stickerDir = await mkdtemp(join(tmpdir(), 'ai-chat-sticker-reply-'))
+  const stickerPath = join(stickerDir, '微笑.png')
+  await writeFile(stickerPath, makePng(64, 64))
+  await launched.app.evaluate(({ dialog }, filePath) => {
+    ;(dialog as unknown as { showOpenDialog: () => Promise<unknown> }).showOpenDialog =
+      async () => ({ canceled: false, filePaths: [filePath] })
+  }, stickerPath)
+  await page.getByLabel('打开设置').click()
+  const settings = page.getByRole('dialog', { name: '设置' })
+  await settings.getByRole('tab', { name: '表情包' }).click()
+  await settings.getByRole('button', { name: '导入表情包' }).click()
+  await expect(settings.getByText('已导入 1 个表情包')).toBeVisible()
+  await settings.getByRole('button', { name: '关闭设置' }).click()
 
   await page.getByLabel('新建对话').click()
   await page.getByLabel('消息输入').fill('发个表情')
@@ -474,7 +487,7 @@ test('对话结束后自动抽取记忆并注入下一轮', async () => {
   await launched.app.close()
   launched = await launchApp(dataDir)
 
-  await launched.page.getByLabel('打开记忆').click()
+  await launched.page.getByLabel('打开记忆', { exact: true }).click()
   const drawer = launched.page.getByRole('dialog', {
     name: '本会话当前人格的记忆'
   })
@@ -513,7 +526,7 @@ test('记忆按人格隔离', async () => {
   await page.getByRole('option', { name: '文字编辑', exact: true }).click()
   await expect(page.getByLabel('选择人格')).toContainText('文字编辑')
 
-  await page.getByLabel('打开记忆').click()
+  await page.getByLabel('打开记忆', { exact: true }).click()
   const drawer = page.getByRole('dialog', { name: '本会话当前人格的记忆' })
   await expect(
     drawer.getByText('每轮对话结束后，值得留下的内容会自动整理到这里。')
@@ -545,7 +558,7 @@ test('手动添加、编辑、停用、删除与清空记忆', async () => {
   await configureModel(page, fakeModel.baseUrl)
 
   await page.getByLabel('新建对话').click()
-  await page.getByLabel('打开记忆').click()
+  await page.getByLabel('打开记忆', { exact: true }).click()
   const drawer = page.getByRole('dialog', { name: '本会话当前人格的记忆' })
   await expect(drawer).toBeVisible()
 
@@ -584,7 +597,7 @@ test('记忆抽屉导出 Markdown 档案', async () => {
   await configureModel(page, fakeModel.baseUrl)
 
   await page.getByLabel('新建对话').click()
-  await page.getByLabel('打开记忆').click()
+  await page.getByLabel('打开记忆', { exact: true }).click()
   const drawer = page.getByRole('dialog', { name: '本会话当前人格的记忆' })
   await drawer.getByLabel('添加一条记忆').fill('我住在杭州')
   await drawer.getByRole('button', { name: '添加', exact: true }).click()

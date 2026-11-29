@@ -34,13 +34,13 @@ export function renderMemorySection(
   return [LABELS[kind], ...contents.map((content) => `- ${content}`)].join('\n')
 }
 
-export function pickMemoryContents(
+export function pickMemoryItems(
   items: MemoryItem[],
   kind: MemoryKind,
   options: MemoryInjectOptions = {}
-): string[] {
+): MemoryItem[] {
   const now = options.now ?? Date.now()
-  const contents = items
+  const picked = items
     .filter((item) => item.kind === kind && isInjectable(item, now))
     .map((item) => ({
       item,
@@ -49,16 +49,38 @@ export function pickMemoryContents(
     .sort(
       (a, b) => b.score - a.score || b.item.updatedAt - a.item.updatedAt
     )
-    .map((entry) => entry.item.content)
+    .map((entry) => entry.item)
 
   while (
-    contents.length > 1 &&
-    estimateTokens(renderMemorySection(kind, contents)) >
-      MEMORY_INJECT_TOKENS[kind]
+    picked.length > 1 &&
+    estimateTokens(
+      renderMemorySection(
+        kind,
+        picked.map((item) => item.content)
+      )
+    ) > MEMORY_INJECT_TOKENS[kind]
   ) {
-    contents.pop()
+    picked.pop()
   }
-  return contents
+  return picked
+}
+
+export function pickMemoryContents(
+  items: MemoryItem[],
+  kind: MemoryKind,
+  options: MemoryInjectOptions = {}
+): string[] {
+  return pickMemoryItems(items, kind, options).map((item) => item.content)
+}
+
+/** 本轮真正会被注入上下文的记忆 id，用于累加「被想起次数」 */
+export function pickInjectedMemoryIds(
+  items: MemoryItem[],
+  options: MemoryInjectOptions = {}
+): string[] {
+  return ORDER.flatMap((kind) =>
+    pickMemoryItems(items, kind, options).map((item) => item.id)
+  )
 }
 
 export function buildMemoryBlock(

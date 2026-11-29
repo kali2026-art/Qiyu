@@ -46,3 +46,42 @@ export function httpError(status: number): AppError {
   const code = mapHttpStatus(status)
   return new AppError(code, errorMessage(code))
 }
+
+const ERROR_DETAIL_MAX = 200
+
+/** 带上游错误详情的 HTTP 错误，便于定位 400/5xx 的真实原因 */
+export async function httpErrorWithDetail(response: Response): Promise<AppError> {
+  const code = mapHttpStatus(response.status)
+  const detail = await readErrorDetail(response)
+  const base = errorMessage(code)
+  return new AppError(
+    code,
+    detail ? `${base}（HTTP ${response.status}：${detail}）` : `${base}（HTTP ${response.status}）`
+  )
+}
+
+async function readErrorDetail(response: Response): Promise<string> {
+  try {
+    const raw = (await response.text()).trim()
+    if (!raw) return ''
+    try {
+      const payload = JSON.parse(raw) as {
+        error?: { message?: unknown }
+        message?: unknown
+        detail?: unknown
+      }
+      const value = payload.error?.message ?? payload.message ?? payload.detail
+      if (typeof value === 'string' && value.trim()) return clipDetail(value.trim())
+    } catch {
+      // 非 JSON，按纯文本处理
+    }
+    return clipDetail(raw)
+  } catch {
+    return ''
+  }
+}
+
+function clipDetail(text: string): string {
+  const flat = text.replace(/\s+/g, ' ').trim()
+  return flat.length > ERROR_DETAIL_MAX ? `${flat.slice(0, ERROR_DETAIL_MAX)}…` : flat
+}

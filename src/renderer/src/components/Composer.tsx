@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
-import type { Sticker } from '@shared/types'
+import type { ImageAttachment, Sticker } from '@shared/types'
 import type { ComposerMode } from '@renderer/stores/chatStore'
+import { imageUrl } from '../lib/imageUrl'
 import EmojiPicker from './EmojiPicker'
 
 export interface ComposerProps {
@@ -11,10 +12,17 @@ export interface ComposerProps {
   busy?: boolean
   mode?: ComposerMode
   imageProfileName?: string | null
+  /** 待发送的图片附件 */
+  images?: ImageAttachment[]
+  conversationId?: string
+  /** 当前模型是否支持图片输入 */
+  imagesEnabled?: boolean
   onChange: (value: string) => void
   onSend: () => void
   onStop: () => void
   onSendSticker: (sticker: Sticker) => void
+  onPickImages?: () => void
+  onRemoveImage?: (id: string) => void
   onModeChange?: (mode: ComposerMode) => void
   onOpenSettings?: () => void
 }
@@ -31,10 +39,15 @@ export default function Composer({
   busy = false,
   mode = 'chat',
   imageProfileName = null,
+  images = [],
+  conversationId = '',
+  imagesEnabled = false,
   onChange,
   onSend,
   onStop,
   onSendSticker,
+  onPickImages,
+  onRemoveImage,
   onModeChange,
   onOpenSettings
 }: ComposerProps): JSX.Element {
@@ -58,7 +71,8 @@ export default function Composer({
     if (event.nativeEvent.isComposing || event.keyCode === 229) return
 
     event.preventDefault()
-    if (disabled || busy || streaming || !value.trim()) return
+    if (disabled || busy || streaming) return
+    if (!value.trim() && images.length === 0) return
     onSend()
   }
 
@@ -151,11 +165,50 @@ export default function Composer({
           </div>
         )}
 
+        {images.length > 0 && (
+          <div className="mb-2 flex flex-wrap gap-2">
+            {images.map((image) => (
+              <div key={image.id} className="relative">
+                <img
+                  src={imageUrl(conversationId, image)}
+                  alt="待发送图片"
+                  className="h-16 w-16 rounded-xl object-cover shadow-[var(--nm-out-xs)]"
+                />
+                <button
+                  type="button"
+                  aria-label={`移除图片 ${image.file}`}
+                  onClick={() => onRemoveImage?.(image.id)}
+                  className="absolute -right-1.5 -top-1.5 grid h-5 w-5 place-items-center rounded-full bg-[var(--surface-raised)] text-[11px] text-ink-secondary shadow-[var(--nm-out-xs)] hover:text-danger"
+                >
+                  ×
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
+
         <div
           className={`glass-sunken-lg relative flex items-end gap-2 rounded-[24px] px-3 py-2.5 transition-shadow duration-300 ${
             streaming ? 'composer-live' : ''
           }`}
         >
+          {onPickImages && mode !== 'image' && (
+            <button
+              type="button"
+              aria-label="添加图片"
+              title={
+                imagesEnabled
+                  ? '添加图片（图片对话）'
+                  : '当前模型未开启图片输入，请到设置的模型配置中勾选'
+              }
+              disabled={disabled || !imagesEnabled || streaming}
+              onClick={onPickImages}
+              className="interactive grid h-[34px] w-[34px] shrink-0 self-end place-items-center rounded-[11px] bg-[var(--surface-raised)] text-sm leading-none text-ink-secondary shadow-[var(--nm-out-xs)] hover:text-accent-deep disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              <span aria-hidden="true">＋</span>
+            </button>
+          )}
+
           <button
             ref={emojiButtonRef}
             type="button"
@@ -192,7 +245,7 @@ export default function Composer({
             <button
               type="button"
               onClick={onSend}
-              disabled={disabled || busy || !value.trim()}
+              disabled={disabled || busy || (!value.trim() && images.length === 0)}
               title={busy ? '请先停止当前生成' : undefined}
               aria-label="发送"
               className="interactive shrink-0 rounded-xl bg-[linear-gradient(142deg,#d1845b,#a8573a)] px-3.5 py-1.5 text-xs text-[#fff8f3] shadow-[5px_5px_13px_rgba(168,110,80,0.45),-3px_-3px_10px_rgba(255,255,255,0.72),inset_0_1px_0_rgba(255,255,255,0.25)] hover:brightness-105 disabled:cursor-not-allowed disabled:opacity-40 disabled:shadow-none"

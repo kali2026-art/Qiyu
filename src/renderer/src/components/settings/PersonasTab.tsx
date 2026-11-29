@@ -1,5 +1,12 @@
-import { useState, type FormEvent } from 'react'
-import type { Persona, PersonaInput } from '@shared/types'
+import { useEffect, useState, type FormEvent } from 'react'
+import type {
+  Persona,
+  PersonaInput,
+  PersonaVoice,
+  VoiceStylePreset
+} from '@shared/types'
+import { VOICE_PRESETS, VOICE_STYLE_PRESETS, isVoiceDesignModel } from '@shared/types'
+import VoiceBar from '../VoiceBar'
 import {
   FIELD_CLASS,
   PRIMARY_BUTTON_CLASS,
@@ -13,6 +20,13 @@ export interface PersonasTabProps {
   onSave: (input: PersonaInput) => Promise<Persona>
   onDelete: (id: string) => Promise<void>
   onDuplicate: (id: string) => Promise<Persona>
+  onSaveVoice: (personaId: string, input: PersonaVoice) => Promise<Persona>
+  onPreviewVoice: (
+    input: PersonaVoice
+  ) => Promise<{ ok: boolean; message: string; sampleUrl?: string }>
+  /** 语音模型 ID，voicedesign 下音色由描述生成 */
+  voiceModel: string
+  voiceReady: boolean
 }
 
 interface FormState {
@@ -21,6 +35,8 @@ interface FormState {
   description: string
   systemPrompt: string
   builtin: boolean
+  voice: string
+  styleHint: string
 }
 
 const EMPTY_FORM: FormState = {
@@ -28,7 +44,9 @@ const EMPTY_FORM: FormState = {
   name: '',
   description: '',
   systemPrompt: '',
-  builtin: false
+  builtin: false,
+  voice: '',
+  styleHint: ''
 }
 
 function toForm(persona: Persona): FormState {
@@ -37,18 +55,36 @@ function toForm(persona: Persona): FormState {
     name: persona.name,
     description: persona.description,
     systemPrompt: persona.systemPrompt,
-    builtin: persona.builtin
+    builtin: persona.builtin,
+    voice: persona.voice?.voice ?? '',
+    styleHint: persona.voice?.styleHint ?? ''
   }
+}
+
+function voiceLabel(persona: Persona, design: boolean): string {
+  if (design) return persona.voice?.styleHint || '默认音色'
+  return persona.voice?.voice || '默认'
 }
 
 export default function PersonasTab({
   personas,
   onSave,
   onDelete,
-  onDuplicate
+  onDuplicate,
+  onSaveVoice,
+  onPreviewVoice,
+  voiceModel,
+  voiceReady
 }: PersonasTabProps): JSX.Element {
+  const design = isVoiceDesignModel(voiceModel)
   const [form, setForm] = useState<FormState>(EMPTY_FORM)
   const [feedback, setFeedback] = useState<Feedback | null>(null)
+  const [previewing, setPreviewing] = useState(false)
+  const [sampleUrl, setSampleUrl] = useState<string | null>(null)
+
+  useEffect(() => {
+    setSampleUrl(null)
+  }, [form.id])
 
   const builtins = personas.filter((persona) => persona.builtin)
   const customs = personas.filter((persona) => !persona.builtin)
@@ -65,7 +101,8 @@ export default function PersonasTab({
     const input: PersonaInput = {
       name: form.name.trim(),
       description: form.description.trim(),
-      systemPrompt: form.systemPrompt.trim()
+      systemPrompt: form.systemPrompt.trim(),
+      voice: { voice: form.voice, styleHint: form.styleHint.trim() }
     }
     if (form.id) input.id = form.id
 
@@ -75,6 +112,59 @@ export default function PersonasTab({
       setFeedback({ ok: true, message: '已保存' })
     } catch (error) {
       setFeedback({ ok: false, message: messageOf(error) })
+    }
+  }
+
+  /** 内置人格不可整体保存，音色改动即时提交 */
+  async function persistVoice(voice: string, styleHint: string): Promise<void> {
+    if (!form.id) return
+
+    try {
+      const saved = await onSaveVoice(form.id, { voice, styleHint })
+      setForm(toForm(saved))
+      setFeedback({ ok: true, message: '音色已更新' })
+    } catch (error) {
+      setFeedback({ ok: false, message: messageOf(error) })
+    }
+  }
+
+  function changeVoice(value: string): void {
+    update('voice', value)
+    setSampleUrl(null)
+    if (form.builtin) void persistVoice(value, form.styleHint.trim())
+  }
+
+  /** 风格类音色（如萝莉音）由受支持的音色 + 风格提示组合而成 */
+  function applyPreset(preset: VoiceStylePreset): void {
+    setForm((previous) => ({
+      ...previous,
+      voice: preset.voice,
+      styleHint: preset.styleHint
+    }))
+    setSampleUrl(null)
+    if (form.builtin) void persistVoice(preset.voice, preset.styleHint)
+  }
+
+  async function runPreview(): Promise<void> {
+    if (previewing || !voiceReady) return
+
+    setPreviewing(true)
+    setFeedback(null)
+    setSampleUrl(null)
+    try {
+      const result = await onPreviewVoice({
+        voice: form.voice,
+        styleHint: form.styleHint.trim()
+      })
+      if (result.ok && result.sampleUrl) {
+        setSampleUrl(result.sampleUrl)
+      } else {
+        setFeedback({ ok: false, message: result.message })
+      }
+    } catch (error) {
+      setFeedback({ ok: false, message: messageOf(error) })
+    } finally {
+      setPreviewing(false)
     }
   }
 
@@ -131,13 +221,16 @@ export default function PersonasTab({
                   setForm(toForm(persona))
                   setFeedback(null)
                 }}
-                className={`w-full truncate rounded-md px-2 py-1.5 text-left text-sm ${
+                className={`w-full rounded-md px-2 py-1.5 text-left ${
                   form.id === persona.id
                     ? 'bg-accent-soft text-ink'
                     : 'text-ink-secondary hover:text-ink'
                 }`}
               >
-                {persona.name}
+                <span className="block truncate text-sm">{persona.name}</span>
+                <span className="mt-0.5 block truncate text-[11px] text-ink-tertiary">
+                  {voiceLabel(persona, design)}
+                </span>
               </button>
             </li>
           ))}
@@ -157,13 +250,16 @@ export default function PersonasTab({
                     setForm(toForm(persona))
                     setFeedback(null)
                   }}
-                  className={`w-full truncate rounded-md px-2 py-1.5 text-left text-sm ${
+                  className={`w-full rounded-md px-2 py-1.5 text-left ${
                     form.id === persona.id
                       ? 'bg-accent-soft text-ink'
                       : 'text-ink-secondary hover:text-ink'
                   }`}
                 >
-                  {persona.name}
+                  <span className="block truncate text-sm">{persona.name}</span>
+                  <span className="mt-0.5 block truncate text-[11px] text-ink-tertiary">
+                    {voiceLabel(persona, design)}
+                  </span>
                 </button>
               </li>
             ))}
@@ -228,6 +324,106 @@ export default function PersonasTab({
               rows={10}
               className={FIELD_CLASS}
             />
+          </div>
+
+          <div className="glass-soft rounded-xl p-3">
+            <p className="text-xs font-medium text-ink-secondary">语音</p>
+            <p className="mt-0.5 text-[11px] text-ink-tertiary">
+              {design
+                ? form.builtin
+                  ? '音色由描述生成，改动会即时保存'
+                  : '当前模型用一段描述生成音色'
+                : form.builtin
+                  ? '内置人格的音色改动会即时保存'
+                  : '音色留空时回落到 mimo_default'}
+            </p>
+
+            <div className="mt-2 grid gap-3">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-[11px] text-ink-tertiary">音色预设</span>
+                {VOICE_STYLE_PRESETS.map((preset) => {
+                  const active =
+                    form.voice === preset.voice &&
+                    form.styleHint.trim() === preset.styleHint
+                  return (
+                    <button
+                      key={preset.id}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() => applyPreset(preset)}
+                      className={`${SECONDARY_BUTTON_CLASS} ${
+                        active ? 'text-ink' : ''
+                      }`}
+                    >
+                      {preset.label}
+                    </button>
+                  )
+                })}
+              </div>
+
+              <label className="block text-xs text-ink-secondary">
+                <span>音色</span>
+                <select
+                  aria-label="人格音色"
+                  value={form.voice}
+                  disabled={design}
+                  onChange={(event) => changeVoice(event.target.value)}
+                  className={`${FIELD_CLASS} mt-1 disabled:opacity-50`}
+                >
+                  <option value="">默认</option>
+                  {VOICE_PRESETS.map((voice) => (
+                    <option key={voice} value={voice}>
+                      {voice}
+                    </option>
+                  ))}
+                </select>
+                {design && (
+                  <span className="mt-1 block text-[11px] text-ink-tertiary">
+                    当前模型由描述生成音色，这里的选择不生效
+                  </span>
+                )}
+              </label>
+
+              <label className="block text-xs text-ink-secondary">
+                <span>{design ? '音色描述' : '风格提示'}</span>
+                <input
+                  aria-label={design ? '音色描述' : '语音风格提示'}
+                  value={form.styleHint}
+                  maxLength={120}
+                  onChange={(event) => update('styleHint', event.target.value)}
+                  onBlur={() => {
+                    setSampleUrl(null)
+                    if (form.builtin) void persistVoice(form.voice, form.styleHint.trim())
+                  }}
+                  placeholder={
+                    design
+                      ? '例如：清脆灵动的幼年女声，语速轻快，尾音上扬'
+                      : '例如：语速偏慢，语气温柔，句尾轻微上扬'
+                  }
+                  className={`${FIELD_CLASS} mt-1`}
+                />
+              </label>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  disabled={previewing || !voiceReady}
+                  title={
+                    voiceReady ? undefined : '需要先在「语音朗读」里启用并配置 API Key'
+                  }
+                  onClick={() => void runPreview()}
+                  className={SECONDARY_BUTTON_CLASS}
+                >
+                  {previewing ? '合成中…' : '试听音色'}
+                </button>
+                {sampleUrl && <VoiceBar src={sampleUrl} duration={3} />}
+              </div>
+              {!voiceReady && (
+                <p className="text-[11px] text-ink-tertiary">
+                  需要先在「语音朗读」里启用并配置 API Key 才能试听
+                </p>
+              )}
+            </div>
           </div>
         </div>
 

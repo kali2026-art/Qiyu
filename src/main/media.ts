@@ -4,6 +4,7 @@ export interface MediaRoots {
   images: string
   stickers: string
   wallpapers: string
+  voice: string
 }
 
 export function resolveMediaPath(
@@ -61,6 +62,9 @@ export function resolveMediaPath(
     root = roots.stickers
     parts = remaining
     if (parts.length === 0) return null
+  } else if (url.hostname === 'voice') {
+    if (segments.length !== 1 || !/\.(wav|mp3)$/i.test(segments[0])) return null
+    root = roots.voice
   } else {
     return null
   }

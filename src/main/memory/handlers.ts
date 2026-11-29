@@ -17,13 +17,23 @@ export interface MemoryHandlers {
 }
 
 export function createMemoryHandlers(
-  store: Pick<MemoryStore, 'list' | 'add' | 'update' | 'remove' | 'clear'>
+  store: Pick<MemoryStore, 'list' | 'add' | 'update' | 'remove' | 'clear'>,
+  onUpdated?: (scope: MemoryQuery) => void
 ): MemoryHandlers {
+  async function mutate<T extends { ok: boolean }>(
+    input: MemoryQuery,
+    task: () => Promise<T>
+  ): Promise<T> {
+    const result = await task()
+    if (result.ok) onUpdated?.({ conversationId: input.conversationId, personaId: input.personaId })
+    return result
+  }
+
   return {
     list: (input) => store.list(input),
-    add: (input) => store.add(input),
-    update: (input) => store.update(input),
-    remove: (input) => store.remove(input),
-    clear: (input) => store.clear(input)
+    add: (input) => mutate(input, () => store.add(input)),
+    update: (input) => mutate(input, () => store.update(input)),
+    remove: (input) => mutate(input, () => store.remove(input)),
+    clear: (input) => mutate(input, () => store.clear(input))
   }
 }

@@ -23,6 +23,22 @@ function createStore() {
 }
 
 describe('createMemoryHandlers', () => {
+  it('写入成功后通知对应会话，人为校验失败不通知', async () => {
+    const store = createStore()
+    const onUpdated = vi.fn()
+    const handlers = createMemoryHandlers(store, onUpdated)
+    const scope = { conversationId: 'c1', personaId: 'p1' }
+    await handlers.add({ ...scope, kind: 'detail', content: '喜欢咖啡' })
+    await handlers.update({ ...scope, item: { id: 'm1', kind: 'detail', content: '喜欢茶' } })
+    await handlers.remove({ ...scope, id: 'm1' })
+    await handlers.clear(scope)
+    expect(onUpdated).toHaveBeenCalledTimes(4)
+    expect(onUpdated).toHaveBeenLastCalledWith(scope)
+    store.add.mockResolvedValueOnce({ ok: false, message: '记忆已满' })
+    await handlers.add({ ...scope, kind: 'detail', content: '新记忆' })
+    expect(onUpdated).toHaveBeenCalledTimes(4)
+  })
+
   it('把参数原样透传给 store', async () => {
     const store = createStore()
     const handlers = createMemoryHandlers(store)

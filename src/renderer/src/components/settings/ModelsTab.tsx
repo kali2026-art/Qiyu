@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import type { ModelProfileInput, ModelProfileView } from '@shared/types'
+import { isLocalBaseUrl } from '@shared/types'
 import {
   FIELD_CLASS,
   PRIMARY_BUTTON_CLASS,
@@ -27,6 +28,7 @@ interface FormState {
   apiKey: string
   temperature: number
   maxTokens: string
+  vision: boolean
 }
 
 const EMPTY_FORM: FormState = {
@@ -36,7 +38,8 @@ const EMPTY_FORM: FormState = {
   model: '',
   apiKey: '',
   temperature: 0.7,
-  maxTokens: ''
+  maxTokens: '',
+  vision: false
 }
 
 function toForm(profile: ModelProfileView): FormState {
@@ -47,7 +50,8 @@ function toForm(profile: ModelProfileView): FormState {
     model: profile.model,
     apiKey: '',
     temperature: profile.temperature,
-    maxTokens: profile.maxTokens ? String(profile.maxTokens) : ''
+    maxTokens: profile.maxTokens ? String(profile.maxTokens) : '',
+    vision: profile.vision === true
   }
 }
 
@@ -74,7 +78,8 @@ export default function ModelsTab({
       name: form.name.trim(),
       baseUrl: form.baseUrl.trim(),
       model: form.model.trim(),
-      temperature: form.temperature
+      temperature: form.temperature,
+      vision: form.vision
     }
     if (form.id) input.id = form.id
     if (form.apiKey.trim()) input.apiKey = form.apiKey.trim()
@@ -251,10 +256,17 @@ export default function ModelsTab({
               placeholder={
                 editing
                   ? `已保存：${editing.apiKeyMasked || '****'}（留空不修改）`
-                  : '请输入 API Key'
+                  : isLocalBaseUrl(form.baseUrl)
+                    ? '本地服务可留空'
+                    : '请输入 API Key'
               }
               className={FIELD_CLASS}
             />
+            {isLocalBaseUrl(form.baseUrl) && (
+              <p className="mt-1 text-[11px] text-ink-tertiary">
+                Ollama、LM Studio 等本地服务不需要密钥，留空即可。
+              </p>
+            )}
           </div>
 
           <div>
@@ -301,6 +313,21 @@ export default function ModelsTab({
               placeholder="留空表示使用模型默认值"
               className={FIELD_CLASS}
             />
+          </div>
+
+          <div>
+            <label className="flex items-center gap-2 text-xs text-ink-secondary">
+              <input
+                type="checkbox"
+                aria-label="支持图片输入"
+                checked={form.vision}
+                onChange={(event) => update('vision', event.target.checked)}
+              />
+              支持图片输入（多模态视觉）
+            </label>
+            <p className="mt-1 text-[11px] text-ink-tertiary">
+              开启后可在对话里附带图片；请确认该模型与接口确实支持 image_url 输入。
+            </p>
           </div>
         </div>
 

@@ -440,6 +440,58 @@ body {
   animation: stream-blink 0.95s steps(2, end) infinite;
 }
 
+/* ---------- 语音条 ---------- */
+
+.voice-bar {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  height: 14px;
+}
+
+.voice-bar i {
+  display: block;
+  width: 3px;
+  border-radius: 999px;
+  background: currentColor;
+  opacity: 0.55;
+}
+
+.voice-bar i:nth-child(1) {
+  height: 7px;
+}
+
+.voice-bar i:nth-child(2) {
+  height: 12px;
+}
+
+.voice-bar i:nth-child(3) {
+  height: 5px;
+}
+
+.voice-bar--playing i {
+  opacity: 0.9;
+  animation: voice-wave 0.9s ease-in-out infinite;
+}
+
+.voice-bar--playing i:nth-child(2) {
+  animation-delay: 0.12s;
+}
+
+.voice-bar--playing i:nth-child(3) {
+  animation-delay: 0.24s;
+}
+
+@keyframes voice-wave {
+  0%,
+  100% {
+    transform: scaleY(0.5);
+  }
+  50% {
+    transform: scaleY(1);
+  }
+}
+
 @keyframes message-in {
   0% {
     opacity: 0;
@@ -759,6 +811,66 @@ body {
   text-decoration: underline;
 }
 
+/* ---------- 记忆图谱 · 暖纸地图作用域 ---------- */
+/* 沿用应用暖雾变量，让画布的纸面底图与周围界面自然衔接 */
+
+.star-sea {
+  color-scheme: light;
+  position: relative;
+  background:
+    radial-gradient(ellipse at 50% 0%, rgba(255, 252, 247, 0.62), transparent 68%),
+    linear-gradient(145deg, #f4ecdf 0%, #efe5d7 100%);
+  color: var(--text);
+}
+
+.star-sea .glass-sheen::before {
+  background: radial-gradient(
+    120% 80% at 22% 0%,
+    rgba(255, 255, 255, 0.54) 0%,
+    rgba(255, 255, 255, 0) 60%
+  );
+  opacity: 0.55;
+}
+
+.star-sea ::selection {
+  background: rgba(192, 112, 76, 0.2);
+}
+
+.star-sea ::-webkit-scrollbar-thumb {
+  background-color: rgba(160, 132, 104, 0.25);
+}
+
+.star-sea ::-webkit-scrollbar-thumb:hover {
+  background-color: rgba(160, 132, 104, 0.42);
+}
+
+.star-sea-panel {
+  background: rgba(249, 244, 236, 0.94);
+  backdrop-filter: blur(18px) saturate(112%);
+  -webkit-backdrop-filter: blur(18px) saturate(112%);
+  box-shadow: -14px 0 34px -28px rgba(91, 67, 45, 0.42);
+}
+
+@media (max-width: 900px) {
+  .graph-details-panel {
+    position: absolute;
+    z-index: 20;
+    top: 12px;
+    right: 12px;
+    bottom: 12px;
+    width: min(340px, calc(100% - 24px));
+    max-height: calc(100% - 24px);
+    border: 1px solid var(--border);
+    border-radius: 18px;
+  }
+}
+
+@media (max-width: 560px) {
+  .graph-map-stats {
+    top: 132px;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
@@ -766,4 +878,76 @@ body {
     transition: none !important;
     animation: none !important;
   }
+}
+
+
+/* 图谱：轻纸面、浮动工具与更清晰的阅读层级。 */
+.star-sea .graph-header {
+  min-height: 66px;
+  background: linear-gradient(110deg, rgba(255,253,248,.9), rgba(244,241,232,.6));
+  border-color: rgba(109,93,71,.09);
+}
+.graph-eyebrow {
+  margin-bottom: 3px;
+  font: 600 9px/1.2 'Segoe UI', sans-serif;
+  letter-spacing: .2em;
+  color: #9a8b77;
+}
+.star-sea .graph-filters {
+  background: rgba(252,250,245,.68);
+  border-color: rgba(109,93,71,.08);
+  padding-top: 10px;
+  padding-bottom: 10px;
+}
+.star-sea .graph-header .glass-field,
+.star-sea .graph-navigation .glass-field {
+  background: rgba(255,253,248,.8);
+  border: 1px solid rgba(133,113,88,.13);
+  box-shadow: 0 2px 5px rgba(74,62,43,.04), inset 0 1px 0 rgba(255,255,255,.9);
+}
+.star-sea .graph-header button,
+.star-sea .graph-navigation button {
+  transition: background-color 180ms ease, box-shadow 180ms ease, transform 180ms ease;
+}
+.star-sea .graph-header button:hover:not(:disabled),
+.star-sea .graph-navigation button:hover:not(:disabled) {
+  background-color: rgba(255,255,252,.98);
+  box-shadow: 0 4px 12px rgba(74,62,43,.09);
+  transform: translateY(-1px);
+}
+.star-sea .graph-header button:active:not(:disabled),
+.star-sea .graph-navigation button:active:not(:disabled) {
+  transform: translateY(0) scale(.96);
+}
+.star-sea .graph-legend,
+.star-sea .graph-map-stats,
+.star-sea .graph-time {
+  background: rgba(255,253,248,.82);
+  border: 1px solid rgba(255,255,255,.92);
+  backdrop-filter: blur(16px) saturate(110%);
+  box-shadow: 0 6px 26px rgba(70,72,54,.055), 0 1px 2px rgba(70,72,54,.035);
+}
+.star-sea .graph-legend summary { list-style: none; }
+.star-sea .graph-legend summary::before {
+  content: '◈';
+  display: inline-block;
+  margin-right: 8px;
+  color: #799082;
+}
+.star-sea .graph-legend summary::after {
+  content: '+';
+  margin-left: 16px;
+  color: #a69c8b;
+}
+.star-sea .graph-legend[open] summary::after { content: '−'; }
+.star-sea .graph-map-stats strong { color: #465e53; font-weight: 500; }
+.star-sea .graph-details-panel { animation: graph-panel-in 220ms ease-out; }
+@keyframes graph-panel-in {
+  from { opacity: 0; transform: translateX(12px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .star-sea .graph-header button,
+  .star-sea .graph-navigation button { transition: none; }
+  .star-sea .graph-details-panel { animation: none; }
 }

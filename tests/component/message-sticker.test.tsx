@@ -92,10 +92,11 @@ describe('MessageItem 表情包与图片', () => {
     expect(image.className).toContain('max-w-[120px]')
   })
 
-  it('助手消息保留未知标记的原文', () => {
+  it('助手消息剔除未知标记', () => {
     renderMessage({ content: '看这个[sticker:未知]' })
 
-    expect(screen.getByText('看这个[sticker:未知]')).not.toBeNull()
+    expect(screen.getByText('看这个')).not.toBeNull()
+    expect(screen.queryByText(/sticker:未知/)).toBeNull()
     expect(screen.queryByRole('img')).toBeNull()
   })
 

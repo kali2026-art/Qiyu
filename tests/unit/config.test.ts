@@ -65,6 +65,21 @@ describe('ConfigStore', () => {
     )
   })
 
+  it('图片输入开关会保存到视图与密钥配置', async () => {
+    const store = await createStore()
+    const view = await store.saveProfile({
+      name: 'Vision',
+      baseUrl: 'https://v.com/v1',
+      model: 'v1',
+      apiKey: 'sk-vision',
+      temperature: 0.7,
+      vision: true
+    })
+
+    expect(view.vision).toBe(true)
+    expect(store.getProfileSecret(view.id)?.vision).toBe(true)
+  })
+
   it('编辑时留空 API Key 沿用旧密钥', async () => {
     const store = await createStore()
     const created = await store.saveProfile({
@@ -86,6 +101,18 @@ describe('ConfigStore', () => {
 
     expect(store.getProfileSecret(created.id)?.apiKey).toBe('sk-abcdefgh')
     expect(store.getConfig().profiles[0].model).toBe('m2')
+  })
+
+  it('本地服务允许留空 API Key', async () => {
+    const store = await createStore()
+    const view = await store.saveProfile({
+      name: 'Ollama',
+      baseUrl: 'http://127.0.0.1:11434/v1',
+      model: 'qwen3:4b',
+      temperature: 0.7
+    })
+
+    expect(store.getProfileSecret(view.id)?.apiKey).toBe('')
   })
 
   it('新建时留空 API Key 抛错', async () => {

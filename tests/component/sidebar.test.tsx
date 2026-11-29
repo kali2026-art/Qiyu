@@ -21,6 +21,8 @@ function setup(overrides: Partial<React.ComponentProps<typeof Sidebar>> = {}) {
     onDelete: vi.fn(),
     diaryOpen: false,
     onOpenDiary: vi.fn(),
+    graphOpen: false,
+    onOpenGraph: vi.fn(),
     onOpenSettings: vi.fn(),
     ...overrides
   }

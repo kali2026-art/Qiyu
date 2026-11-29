@@ -107,4 +107,54 @@ describe('ConfigStore personas', () => {
     await store.deletePersona(created.id)
     expect(store.getPersona(created.id)).toBeNull()
   })
+
+  it('保存自定义人格的音色与风格提示', async () => {
+    const created = await store.savePersona({
+      name: '配音员',
+      description: '',
+      systemPrompt: '朗读清楚',
+      voice: { voice: ' 茉莉 ', styleHint: ' 温柔一点 ' }
+    })
+    expect(created.voice).toEqual({ voice: '茉莉', styleHint: '温柔一点' })
+  })
+
+  it('非预设音色归一为空串，但保留风格提示', async () => {
+    const created = await store.savePersona({
+      name: '自定义音色',
+      description: '',
+      systemPrompt: '测试',
+      voice: { voice: 'unknown-voice', styleHint: '轻快' }
+    })
+    expect(created.voice).toEqual({ voice: '', styleHint: '轻快' })
+  })
+
+  it('风格提示最多 120 字', async () => {
+    const created = await store.savePersona({
+      name: '长风格',
+      description: '',
+      systemPrompt: '测试',
+      voice: { voice: '苏打', styleHint: '一'.repeat(200) }
+    })
+    expect(created.voice?.styleHint).toHaveLength(120)
+  })
+
+  it('音色与风格都为空时移除人格音色', async () => {
+    const created = await store.savePersona({
+      name: '清空音色',
+      description: '',
+      systemPrompt: '测试',
+      voice: { voice: '冰糖', styleHint: '' }
+    })
+    expect(created.voice?.voice).toBe('冰糖')
+
+    const cleared = await store.savePersona({
+      id: created.id,
+      name: created.name,
+      description: '',
+      systemPrompt: created.systemPrompt,
+      voice: { voice: '', styleHint: '' }
+    })
+    expect(cleared.voice).toBeUndefined()
+    expect(store.getPersona(created.id)?.voice).toBeUndefined()
+  })
 })

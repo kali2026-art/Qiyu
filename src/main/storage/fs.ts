@@ -66,10 +66,11 @@ export class KeyedQueue {
       () => task(),
       () => task()
     )
-    this.tails.set(
-      key,
-      next.catch(() => undefined)
-    )
+    const tracked = next.catch(() => undefined)
+    this.tails.set(key, tracked)
+    void tracked.then(() => {
+      if (this.tails.get(key) === tracked) this.tails.delete(key)
+    })
     return next
   }
 }

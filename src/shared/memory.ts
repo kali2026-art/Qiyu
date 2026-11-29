@@ -43,6 +43,47 @@ export function normalizeTriggers(value: unknown): string[] | undefined {
   return triggers.length > 0 ? triggers : undefined
 }
 
+export const MEMORY_EMOTION_LENGTH_MAX = 6
+
+/** 情绪名只保留短标签，超长或空的直接丢弃 */
+export function normalizeEmotionName(value: unknown): string | undefined {
+  if (typeof value !== 'string') return undefined
+  const name = normalizeMemoryContent(value).slice(0, MEMORY_EMOTION_LENGTH_MAX)
+  return name || undefined
+}
+
+/** 细节保留度的半衰期（天）：越久没被想起，细节掉得越多 */
+export const MEMORY_RETENTION_HALF_LIFE_DAYS = 180
+/** 记忆不会彻底清零，长期没被想起也只掉到这个下限 */
+export const MEMORY_RETENTION_FLOOR = 30
+const DAY_MS = 24 * 60 * 60 * 1000
+
+/**
+ * 结算某条记忆此刻的细节保留度（0-100 整数）。
+ * 以最近一次被想起的时间为锚点做指数衰减；被想起时由写入侧回补结算值。
+ */
+export function memoryRetention(
+  item: Pick<MemoryItem, 'detailRetention' | 'lastRecalledAt' | 'updatedAt'>,
+  now: number
+): number {
+  const base = clampMemoryNumber(item.detailRetention, 0, 100) ?? 100
+  const anchor = item.lastRecalledAt ?? item.updatedAt
+  const days = Math.max(0, now - anchor) / DAY_MS
+  const decayed = base * Math.pow(0.5, days / MEMORY_RETENTION_HALF_LIFE_DAYS)
+  return Math.round(Math.max(MEMORY_RETENTION_FLOOR, decayed))
+}
+
+/**
+ * 把当前细节保留度按天数向未来投影（只降不升，不低于下限）。
+ * 用于图谱的「时间流速」模拟：不写库，只算一个观感用的值。
+ */
+export function projectRetention(retention: number, days: number): number {
+  const base = clampMemoryNumber(retention, 0, 100) ?? 100
+  if (!(days > 0)) return Math.round(base)
+  const decayed = base * Math.pow(0.5, days / MEMORY_RETENTION_HALF_LIFE_DAYS)
+  return Math.round(Math.max(MEMORY_RETENTION_FLOOR, decayed))
+}
+
 export function memoryContentLength(content: string): number {
   return Array.from(content).length
 }

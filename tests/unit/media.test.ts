@@ -6,7 +6,8 @@ const dataDir = resolve('C:/data/ai-chat')
 const roots = {
   images: join(dataDir, 'images'),
   stickers: join(dataDir, 'stickers'),
-  wallpapers: join(dataDir, 'wallpapers')
+  wallpapers: join(dataDir, 'wallpapers'),
+  voice: join(dataDir, 'voice')
 }
 
 describe('resolveMediaPath', () => {
@@ -36,6 +37,22 @@ describe('resolveMediaPath', () => {
       resolveMediaPath('media://wallpapers/%2e%2e/%2e%2e/config.json', roots)
     ).toBeNull()
     expect(resolveMediaPath('media://wallpapers/', roots)).toBeNull()
+  })
+
+  it('解析语音目录下的音频', () => {
+    expect(resolveMediaPath('media://voice/a.wav', roots)).toBe(
+      join(roots.voice, 'a.wav')
+    )
+    expect(resolveMediaPath('media://voice/a.mp3', roots)).toBe(
+      join(roots.voice, 'a.mp3')
+    )
+  })
+
+  it('拒绝非音频、多段路径与空语音路径', () => {
+    expect(resolveMediaPath('media://voice/a.png', roots)).toBeNull()
+    expect(resolveMediaPath('media://voice/sub/a.wav', roots)).toBeNull()
+    expect(resolveMediaPath('media://voice/%2e%2e/config.json', roots)).toBeNull()
+    expect(resolveMediaPath('media://voice/', roots)).toBeNull()
   })
 
   it('拒绝未知 host', () => {

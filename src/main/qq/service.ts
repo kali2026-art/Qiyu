@@ -5,12 +5,15 @@ import {
   type Server,
   type ServerResponse
 } from 'node:http'
+import { join } from 'node:path'
 import { parseStickerTokens } from '../../shared/sticker'
 import type { QqConfig, QqStatus } from '../../shared/types'
+import { voiceTextLength } from '../../shared/voice'
 import type { TurnService } from '../chat/turn'
 import type { ConfigStore } from '../storage/config'
 import type { ConversationRepo } from '../storage/conversations'
 import type { StickerService } from '../stickers/service'
+import type { VoiceService } from '../voice/service'
 import {
   OneBotClient,
   parseQqMessage,
@@ -39,6 +42,8 @@ export interface QqServiceDeps {
   repo: ConversationRepo
   turnService: TurnService
   stickerService: StickerService
+  voiceService: VoiceService
+  voiceDir: string
   emit: (channel: string, payload: unknown) => void
   onStatus?: (status: QqStatus) => void
   log?: (message: string, error?: unknown) => void
@@ -298,7 +303,12 @@ export class QqService {
       const turn = await result
 
       if (turn.status === 'done') {
-        if (turn.content.trim()) await this.send(target, turn.content)
+        if (turn.content.trim()) {
+          await this.send(target, turn.content)
+          await this.sendVoice(target, conversationId, turn.content).catch((error) => {
+            this.deps.log?.('QQ 语音发送失败，已跳过', error)
+          })
+        }
         this.status.handled += 1
       } else if (turn.status === 'error') {
         this.status.failed += 1
@@ -334,6 +344,42 @@ export class QqService {
     )
     await this.deps.repo.rename(conversation.id, target.title)
     return conversation.id
+  }
+
+  /** 文字发送成功后再补一条语音；未启用、超阈值或失败都只发文字 */
+  private async sendVoice(
+    target: QqTarget,
+    conversationId: string,
+    text: string
+  ): Promise<void> {
+    const voiceConfig = this.deps.configStore.getVoiceConfig()
+    if (!voiceConfig.enabled || !voiceConfig.qqEnabled) return
+
+    const { voiceService } = this.deps
+    if (!voiceService.isReady()) return
+
+    const length = voiceTextLength(text)
+    if (length <= 0 || length > voiceConfig.maxChars) return
+
+    const conversation = await this.deps.repo.get(conversationId)
+    const voice = await voiceService.synthesize({
+      text,
+      personaId: conversation.personaId
+    })
+
+    // 用 base64 传音频，避免本地中文路径在 NapCat 侧解析失败；NapCat 会自动转 silk
+    const bytes = await readFile(join(this.deps.voiceDir, voice.file))
+    const message: OneBotOutMessage = [
+      {
+        type: 'record',
+        data: { file: `base64://${bytes.toString('base64')}` }
+      }
+    ]
+    if (target.kind === 'group') {
+      await this.client.sendGroup(target.id, message)
+    } else {
+      await this.client.sendPrivate(target.id, message)
+    }
   }
 
   private async send(target: QqTarget, text: string): Promise<void> {
