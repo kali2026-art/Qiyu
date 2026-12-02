@@ -1,6 +1,7 @@
 import {
   _electron as electron,
   expect,
+  test,
   type ElectronApplication,
   type Page
 } from '@playwright/test'
@@ -35,8 +36,25 @@ export async function launchApp(dataDir?: string): Promise<LaunchedApp> {
 }
 
 export async function closeApp(app: ElectronApplication, dataDir: string): Promise<void> {
-  await app.close()
-  await rm(dataDir, { recursive: true, force: true })
+  const info = test.info()
+  if (info.status !== info.expectedStatus) {
+    // Electron 窗口由手动启动的 context 创建，需要在关闭应用前主动收集失败截图。
+    for (const [index, page] of app.windows().entries()) {
+      try {
+        await info.attach(`failure-window-${index + 1}`, {
+          body: await page.screenshot({ timeout: 5000 }),
+          contentType: 'image/png'
+        })
+      } catch (error) {
+        console.warn('收集失败截图时出错：', error)
+      }
+    }
+  }
+  try {
+    await app.close()
+  } finally {
+    await rm(dataDir, { recursive: true, force: true })
+  }
 }
 
 export async function configureModel(page: Page, baseUrl: string): Promise<void> {

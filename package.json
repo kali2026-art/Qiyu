@@ -14,7 +14,8 @@
     "test:watch": "vitest",
     "test:e2e": "npm run build && playwright test",
     "icon": "node scripts/generate-icon.mjs",
-    "build:win": "npm run build && electron-builder --win --x64"
+    "build:win": "npm run build && electron-builder --win --x64 --publish never",
+    "release:prepare": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/prepare-release.ps1"
   },
   "dependencies": {
     "d3-force": "^3.0.0",

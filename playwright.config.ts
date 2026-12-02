@@ -5,5 +5,6 @@ export default defineConfig({
   timeout: 60_000,
   fullyParallel: false,
   workers: 1,
-  reporter: [['list']]
+  forbidOnly: !!process.env.CI,
+  reporter: [['list'], ['html', { open: 'never' }]]
 })
